@@ -4,7 +4,16 @@ use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 use tokio::net::{TcpListener, UdpSocket};
 
+/// Every address of this PC: where the headset can reach Meteor. The tests
+/// listen on this PC only: they are a new program with each build, and
+/// Windows Firewall would ask about every one that listens to the network.
+pub const ANY: &str = if cfg!(test) { "127.0.0.1" } else { "0.0.0.0" };
+
 fn dual_stack_socket(ty: Type, protocol: Protocol, port: u16) -> io::Result<Socket> {
+    if cfg!(test) {
+        // Callers go on with `ANY`.
+        return Err(io::Error::new(io::ErrorKind::Unsupported, "not in tests"));
+    }
     let socket = Socket::new(Domain::IPV6, ty, Some(protocol))?;
     socket.set_only_v6(false)?;
     socket.set_reuse_address(true)?;

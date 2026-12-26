@@ -57,7 +57,7 @@ pub fn run() -> i32 {
     let rgba = icon.data.chunks_exact(4).flat_map(|p| [p[1], p[2], p[3], p[0]]).collect();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Nightfall Meteor Setup")
+            .with_title("Nightfall Frame Meteor Setup")
             .with_app_id("nightfall-meteor-setup")
             .with_inner_size([620.0, 440.0])
             .with_min_inner_size([520.0, 360.0])
@@ -73,7 +73,7 @@ pub fn run() -> i32 {
         context.egui_ctx.set_fonts(fonts_from(font));
         Ok(Box::new(window))
     });
-    match eframe::run_native("Nightfall Meteor Setup", options, creator) {
+    match eframe::run_native("Nightfall Frame Meteor Setup", options, creator) {
         Ok(()) if shared.restart.load(Ordering::Relaxed) => RESTART_CODE,
         Ok(()) => 0,
         Err(error) => {
@@ -455,7 +455,7 @@ impl eframe::App for Window {
         self.screenshot_for_tests(ctx, busy);
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.add_space(4.0);
-            ui.heading("Set up Nightfall Meteor");
+            ui.heading("Set up Nightfall Frame Meteor");
             ui.add_space(8.0);
             let rows = install_all_rows(&status);
             let label = if rows.is_empty() && status.loaded { "All set" } else { "Install All" };

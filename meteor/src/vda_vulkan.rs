@@ -134,7 +134,10 @@ fn api() -> Result<Arc<Api>, String> {
         if let Some(path) = option_env!("METEOR_VDA_VULKAN_LIBRARY") {
             paths.push(PathBuf::from(path));
         }
-        paths.push(PathBuf::from(name));
+        // By bare name the PATH is searched too: not for the protected copy.
+        if crate::config::protected_root().is_none() {
+            paths.push(PathBuf::from(name));
+        }
         let mut errors = Vec::new();
         for path in paths {
             // SAFETY: this is our versioned C ABI, not ncnn's C++ ABI.

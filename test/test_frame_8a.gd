@@ -11,7 +11,7 @@ class FakeMain:
 
 func _initialize() -> void:
 	# Meteor's depth decoder can only start at a keyframe, and the PC sends
-	# one only when asked (log of 2026-11-17: 12.5 minutes without a map after
+	# one only when asked (seen in a log: 12.5 minutes without a map after
 	# "Host depth" was turned back on). Silence is counted from the later of
 	# the last map and the connection.
 	assert(MeteorDepthReceiver.silence(10.0, 0.0, INF) == 0.0, "no connection: no silence to act on")

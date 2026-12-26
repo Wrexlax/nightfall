@@ -169,8 +169,14 @@ func send_mouse_button_event(action: int, button: int):
 		else:
 			_v2.get_input_bridge().send_mouse_button_released(button)
 
+## Every key to the PC also goes past key_watch (InputHandler's
+## note_key), whatever sent it.
+var key_watch: Callable
+
 func send_keyboard_event(keycode: int, action: int, modifiers: int):
 	if _v2:
+		if key_watch.is_valid():
+			key_watch.call(keycode, action)
 		_v2.get_input_bridge().send_keyboard_event(keycode, action, modifiers)
 
 # Typed text (voice typing): sent as text in the encrypted input channel.
@@ -185,6 +191,10 @@ func send_scroll_event(clicks: int):
 func send_multi_controller_event(device: int, active_mask: int, buttons: int, lt: int, rt: int, lx: int, ly: int, rx: int, ry: int):
 	if _v2:
 		_v2.get_input_bridge().send_multi_controller_event(device, active_mask, buttons, lt, rt, lx, ly, rx, ry)
+
+func send_controller_motion(device: int, motion_type: int, x: float, y: float, z: float):
+	if _v2:
+		_v2.get_input_bridge().send_controller_motion(device, motion_type, x, y, z)
 
 func send_controller_arrival(device: int, active_mask: int, ctype: int, button_flags: int, capabilities: int):
 	if _v2:
@@ -215,6 +225,12 @@ func get_decode_mode() -> String:
 	if _v2 and _v2.has_method("get_decode_mode"):
 		return _v2.get_decode_mode()
 	return "HW" if is_hw_decode() else "SW"
+
+## Frames lost on the network (gaps in frame numbers) since the stream began.
+func get_network_frames_lost() -> int:
+	if _v2 and _v2.has_method("get_network_frames_lost"):
+		return _v2.get_network_frames_lost()
+	return 0
 
 func get_frames_dropped() -> int:
 	if _v2:
@@ -269,6 +285,17 @@ func request_keyframe() -> bool:
 func set_second_link_watch(enabled: bool) -> void:
 	if _v2 and _v2.has_method("set_second_link_watch"):
 		_v2.set_second_link_watch(enabled)
+
+## Steam Frame: whether the Wi-Fi scan guard may be taken at all. Told before
+## every start, since the library takes it by itself then.
+func set_scan_guard_wanted(wanted: bool) -> void:
+	if _v2 and _v2.has_method("set_scan_guard_wanted"):
+		_v2.set_scan_guard_wanted(wanted)
+
+## Steam Frame: let the Wi-Fi scan guard go (false) or take it again (true).
+func set_scan_guard_hold(hold: bool) -> void:
+	if _v2 and _v2.has_method("set_scan_guard_hold"):
+		_v2.set_scan_guard_hold(hold)
 
 ## The controls (and the connection's own "are you there") over the second
 ## link as well, so a stream outlives either link going silent. Only for a
@@ -512,6 +539,56 @@ func get_shader_material():
 		return _v2.get_shader_material()
 	return null
 
+## Smooth Video, not offered in the menu (TextureUploader.set_smooth_video; the queue is
+## in addons/nightfall-stream/src/video/smooth_video_queue.h). Pictures are
+## held one headset frame and shown at the PC's spacing. Needs a native
+## library with it (has_method), else nothing changes.
+var _smooth_on := false
+var _smooth_seconds := 0
+const SMOOTH_LOG_SECONDS := 10
+
+func _uploader():
+	if not _v2 or not _v2.has_method("get_texture_uploader"):
+		return null
+	return _v2.get_texture_uploader()
+
+func apply_smooth_video(on: bool, refresh_hz: float) -> void:
+	var uploader = _uploader()
+	if uploader == null or not uploader.has_method("set_smooth_video"):
+		_smooth_on = false
+		return
+	uploader.set_smooth_video(on, int(1000000.0 / maxf(refresh_hz, 30.0)))
+	if on != _smooth_on:
+		_smooth_seconds = 0
+		if not on:
+			uploader.take_smooth_stats()
+	_smooth_on = on
+
+func smooth_tick() -> void:
+	if not _smooth_on:
+		return
+	var uploader = _uploader()
+	if uploader != null:
+		uploader.smooth_tick()
+
+## Once a second; a line for the log every SMOOTH_LOG_SECONDS while on.
+func smooth_log_line() -> String:
+	if not _smooth_on:
+		return ""
+	_smooth_seconds += 1
+	if _smooth_seconds < SMOOTH_LOG_SECONDS:
+		return ""
+	_smooth_seconds = 0
+	var uploader = _uploader()
+	if uploader == null:
+		return ""
+	return smooth_line_from(uploader.take_smooth_stats(), SMOOTH_LOG_SECONDS)
+
+static func smooth_line_from(st: Dictionary, seconds: int) -> String:
+	return "[SMOOTH] last %d s: %d pictures shown, %d skipped (two due at once), %d dropped (too many waiting), waited %.1f ms on average, %d waiting now" % [
+		seconds, int(st.get("shown", 0)), int(st.get("skipped", 0)), int(st.get("overflowed", 0)),
+		float(st.get("held_ms", 0.0)), int(st.get("waiting", 0))]
+
 func consume_new_frame() -> bool:
 	if _v2:
 		var uploader = _v2.get_texture_uploader()
@@ -595,3 +672,13 @@ func browse_mdns_usb(iface_name: String, timeout: float) -> Array:
 		if mdns_browser:
 			return mdns_browser.browse_on_interface(iface_name, timeout)
 	return []
+
+## Clipboard sharing (ClipboardSharing): reads (write false) or sets the
+## host's clipboard through its paired API. callback gets {"ok", "status",
+## "text"}; {"ok": false} with a native library that predates it.
+func request_clipboard(host_id: int, write: bool, text: String, callback: Callable) -> void:
+	var manager = get_computer_manager()
+	if manager != null and manager.has_method("request_clipboard"):
+		manager.request_clipboard(host_id, write, text, callback)
+	else:
+		callback.call({"ok": false, "status": 0})

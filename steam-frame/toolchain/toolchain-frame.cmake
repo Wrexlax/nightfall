@@ -17,8 +17,8 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 # Everything ends up inside one shared library (the GDExtension), so all of it,
 # static dependencies included, must be position independent.
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-# The rest are the SDK's own default flags (its share/buildroot/toolchainfile.cmake),
-# which build 4i and earlier were compiled with: large-file names, -O2, and
+# The rest are the SDK's own default flags (its share/buildroot/toolchainfile.cmake):
+# large-file names, -O2, and
 # _FORTIFY_SOURCE=1 (libc checks on common buffer functions).
 set(FRAME_FLAGS "-fPIC -D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64 -D_FORTIFY_SOURCE=1")
 set(CMAKE_C_FLAGS_INIT "${FRAME_FLAGS}")

@@ -41,6 +41,14 @@ var _menu: VoiceMenu = null
 var _model_name := ""
 var _recheck_model := false
 var _stop_usec := 0        # when the clip was handed over to be worked out
+## How many cores the loaded model works on.
+var _threads := 4
+
+func threads_wanted() -> int:
+	if main == null or main.settings == null:
+		return 4
+	var n := int(main.settings.frame_voice_threads)
+	return n if n in SettingsController.VOICE_THREAD_CHOICES else SettingsController.VOICE_THREADS_DEFAULT
 
 func setup(p_main: Node3D) -> void:
 	main = p_main
@@ -54,10 +62,11 @@ func setup(p_main: Node3D) -> void:
 	typer.connect("model_loaded", _on_model_loaded)
 	typer.connect("transcribed", _on_transcribed)
 	typer.connect("recording_started", _on_recording_started)
-	typer.call("load_model", path, 4)
+	_threads = threads_wanted()
+	typer.call("load_model", path, _threads)
 	_model_name = path.get_file()
 	_tell_language()
-	main._log("[VOICE] loading speech model %s (language: %s)" % [_model_name, _language_told])
+	main._log("[VOICE] loading speech model %s (language: %s, %d threads)" % [_model_name, _language_told, _threads])
 
 static func model_path(index: int = 0) -> String:
 	return OS.get_environment("HOME") + MODEL_DIR + "/" + MODEL_FILES[clampi(index, 0, MODEL_FILES.size() - 1)]
@@ -107,8 +116,7 @@ static func said_twice(text: String) -> String:
 	return " ".join(words.slice(0, half))
 
 ## More text than the clip has room for is the model making words up, not
-## speech: 242 characters came back from 1.4 seconds once (6y; the one word said
-## was "connected"). Ordinary dictation runs at 8 to 15 characters a second.
+## speech. Ordinary dictation runs at 8 to 15 characters a second.
 const SPOKEN_CHARS_PER_SECOND := 30.0
 const SPOKEN_CHARS_ALLOWANCE := 20
 
@@ -116,8 +124,8 @@ static func more_than_spoken(characters: int, seconds: float) -> bool:
 	return characters > SPOKEN_CHARS_ALLOWANCE + int(SPOKEN_CHARS_PER_SECOND * maxf(seconds, 0.0))
 
 ## The same word or short phrase this many times in a row is the model stuck
-## in a loop, not speech ("Meteor Meteor Meteor ..." 23 times from a one-second
-## clip, 6p). Three in a row is left alone: people do say "no, no, no".
+## in a loop, not speech (one word 23 times from a one-second clip, say).
+## Three in a row is left alone: people do say "no, no, no".
 const RUNAWAY_REPEATS := 4
 const RUNAWAY_PHRASE_WORDS := 4
 
@@ -179,7 +187,7 @@ func language_changed() -> void:
 		_tell_language()
 	main._log("[VOICE] menu language %s: speech model %s, listening for %s" % [Localization.current(), _model_name, _language_told])
 	if Localization.current() != "en" and not is_multilingual(_model_name):
-		_notice(Localization.t("Voice typing hears English only until a multilingual speech model is installed (run install.sh again)."), 6.0)
+		_notice(Localization.t("Voice typing hears English only until a multilingual speech model is installed (speech-models.sh in Games > NightfallFrame)."), 6.0)
 
 func is_busy() -> bool:
 	return typer != null and (_pending or bool(typer.call("is_recording")) or bool(typer.call("is_loading")) or bool(typer.call("is_busy")))
@@ -206,12 +214,12 @@ func _on_model_loaded(ok: bool, error: String) -> void:
 		use_chosen_model.call_deferred()
 
 ## Called once the saved settings are in: voice typing is set up before them
-## (with Base), so a saved choice of Small is put in force here. In 6h and 6i
-## the menu said Small while Base was listening until the option was pressed.
+## (with Base), so a saved choice of Small is put in force here. Otherwise the
+## menu would say Small while Base was listening until the option was pressed.
 func use_chosen_model() -> void:
 	if typer == null:
 		return
-	if _model_in_use().get_file() == _model_name:
+	if _model_in_use().get_file() == _model_name and threads_wanted() == _threads:
 		_tell_language() # the saved language is known by now
 		return
 	if is_busy():
@@ -316,7 +324,7 @@ func _on_transcribed(raw: String, rms: float, seconds: float) -> void:
 	var cmd: Dictionary = VoiceCommands.match_command(as_command, main.settings.voice_require_prefix) if commands_on else {}
 	if cmd.is_empty() and commands_on:
 		# The model now and then writes a short clip out twice ("Depth view.
-		# Depth view.", seen with Small in 6i). Said once, it is the command.
+		# Depth view."). Said once, it is the command.
 		var once := said_twice(text)
 		if once != "":
 			cmd = VoiceCommands.match_command(once if pack.is_empty() else VoicePacks.to_english(once, pack, menu().vocabulary()), main.settings.voice_require_prefix)
@@ -381,8 +389,8 @@ func _on_transcribed(raw: String, rms: float, seconds: float) -> void:
 	_buzz(0.4, 0.04)
 	await main.get_tree().create_timer(0.1).timeout
 	_buzz(0.4, 0.04)
-	main._log("[VOICE] typed %d characters in %.1fs of speech, worked out in %.1fs with %s%s%s%s%s" % [
-		body.length(), seconds, worked, _model_name, " (depth model eased)" if depth_eased else "",
+	main._log("[VOICE] typed %d characters in %.1fs of speech, worked out in %.1fs with %s on %d threads%s%s%s%s" % [
+		body.length(), seconds, worked, _model_name, _threads, " (depth model eased)" if depth_eased else "",
 		" (clear)" if do_clear else "", " (submit)" if do_submit else "",
 		clip_stats_text(typer.get_last_clip_stats() if typer and typer.has_method("get_last_clip_stats") else {})])
 
@@ -495,9 +503,21 @@ func _resolve_toggle(id: String) -> String:
 func _run_command(c: String, arg: int) -> void:
 	var sc = main.settings_controller
 	var st = main.settings
-	if c != "separation_n":
+	if c not in ["separation_n", "cursor_size_n"]:
 		arg = mini(arg, 100) # everything else is 0-100 (or an F key)
 	var msg := ""
+	if VoiceCommands.MEDIA_KEYS.has(c):
+		var streams = main.get("stream_manager")
+		if streams == null or not streams.meteor_presses_media_keys():
+			_notice(Localization.t("Media keys need Nightfall Frame Meteor on the PC."), 2.0)
+			return
+		streams.press_media_key(VoiceCommands.MEDIA_KEYS[c])
+		_confirm(c, "")
+		return
+	if c == "k_caps" and main.virtual_keyboard:
+		# Keep the keyboard's Caps key lit the same as the PC's.
+		main.virtual_keyboard._caps_on = not main.virtual_keyboard._caps_on
+		main.virtual_keyboard._apply_modifier_visuals()
 	if VoiceCommands.KEYS.has(c) or c == "k_f":
 		if c == "k_f":
 			if arg < 1 or arg > 12:
@@ -536,6 +556,20 @@ func _run_command(c: String, arg: int) -> void:
 			var amount := 0 if c == "curve_flat" else int(round(arg / 5.0) * 5)
 			main.screen_manager.set_curve_amount(amount, true)
 			msg = "Curve %d%%." % amount if amount > 0 else "Flat screen."
+		"brightness_n", "brightness_minus":
+			var pct: int = clampi(-arg if c == "brightness_minus" else arg, -20, 20)
+			sc.set_brightness(SettingsController.brightness_to_slider(pct), true)
+			msg = "Brightness %+d%%." % st.brightness_pct
+		"contrast_n":
+			sc.set_contrast(SettingsController.scale_to_slider(arg), true)
+			msg = "Contrast %d%%." % st.contrast_pct
+		"gamma_n":
+			sc.set_gamma(SettingsController.scale_to_slider(arg), true)
+			msg = "Gamma %d%%." % st.gamma_pct
+		"sharpen_n", "sharpen_off":
+			var level: int = 0 if c == "sharpen_off" else clampi(roundi(arg / 10.0), 0, SettingsController.SHARPEN_SLIDER_STEPS)
+			sc.set_sharpen(roundi(level * 100.0 / SettingsController.SHARPEN_SLIDER_STEPS), true)
+			msg = "Sharpen %s." % sc.get_sharpen_label(st.sharpen_mode)
 		"passthrough_on", "passthrough_off":
 			if st.passthrough_enabled != (c == "passthrough_on"):
 				sc.toggle_passthrough()
@@ -632,6 +666,61 @@ func _run_command(c: String, arg: int) -> void:
 				if bb.enabled != (c == "buttons_on"):
 					bb.toggle_enabled()
 				msg = "Custom buttons on." if bb.enabled else "Custom buttons off: Default layout."
+		"reset_positions":
+			main._reset_positions()
+			msg = "Menu and screens back to their default spots."
+		"screen_size_n", "screen_bigger", "screen_smaller":
+			var screen = main.primary_screen
+			if screen == null or screen.mesh_size.y <= 0.0:
+				return
+			var distance: float = sc._screen_view_distance()
+			var slider: int
+			if c == "screen_size_n":
+				slider = SettingsController.screen_width_to_slider(float(maxi(arg, 1)), distance)
+			else:
+				var now: int = SettingsController.screen_width_to_slider(screen.mesh_size.x, distance)
+				slider = clampi(now + (5 if c == "screen_bigger" else -5), 0, 100)
+			sc.set_screen_size(slider, true)
+			msg = "Screen size: %s." % SettingsController.screen_width_text(screen.mesh_size.x)
+		"start_distance_n":
+			sc.set_screen_start_distance(SettingsController.start_distance_to_slider(float(clampi(arg, 1, 10))), true)
+			msg = "Screen distance: %s m." % String.num(st.screen_start_distance, 2)
+		"screens_hide", "screens_show":
+			main.set_screens_hidden(c == "screens_hide")
+		"find_node":
+			if not main.is_streaming:
+				_notice(Localization.t("%s works while a stream is running.") % Localization.t("Find Stronger Node"), 4.0)
+				return
+			main.find_stronger_node(true)
+			msg = main.node_search_text()
+		"cursor_pc_hide", "cursor_pc_show":
+			if sc.pc_cursor_hidden_now() != (c == "cursor_pc_hide"):
+				sc.toggle_hide_pc_cursor()
+				if not main.is_streaming:
+					return # it says itself that it needs a stream
+		"cursor_size_n", "cursor_bigger", "cursor_smaller":
+			var pct: int = arg
+			if c != "cursor_size_n":
+				pct = st.frame_cursor_size_pct + (10 if c == "cursor_bigger" else -10)
+			sc.set_cursor_size(SettingsController.cursor_size_to_slider(clampi(pct, 50, 250)), true)
+			msg = "Cursor size %d%%." % st.frame_cursor_size_pct
+		"open_display", "open_stream", "open_control", "open_ai3d", "open_picture", "open_screens", "open_settings", "open_buttons", "open_connection", "open_headset":
+			var page: int = {"open_display": 0, "open_stream": 1, "open_control": 2, "open_ai3d": 3, "open_picture": 4,
+				"open_screens": 5, "open_settings": UIController.SETTINGS_TAB, "open_buttons": UIController.BUTTONS_TAB,
+				"open_connection": UIController.CONNECTION_PAGE, "open_headset": UIController.HEADSET_PAGE}[c]
+			if not main.ui_controller.open_page_by_voice(page):
+				_notice(Localization.t("That page isn't in this build."), 1.8)
+				return
+		"open_voice_list", "open_licenses", "open_language":
+			main.ui_controller.open_settings_list_by_voice({"open_voice_list": "voice", "open_licenses": "licenses", "open_language": "language"}[c])
+		"language_set":
+			var code: String = VoiceCommands.LANGUAGE_CODES[clampi(arg, 0, VoiceCommands.LANGUAGE_CODES.size() - 1)]
+			sc.set_language(code)
+			msg = "Language: %s." % Localization.language_name(code)
+		"layout_apply", "layout_save", "layout_next", "layout_n":
+			msg = main.ui_controller.voice_screens_action(c, arg)
+			if msg == "":
+				return
 	if c.begins_with("headlock_"):
 		return # Head Lock shows its own popup
 	_confirm(c, msg)
@@ -641,11 +730,13 @@ func _run_command(c: String, arg: int) -> void:
 func _confirm(c: String, msg: String) -> void:
 	if not main.settings.voice_confirm:
 		_notice("", 0.0)
+		main._log("[VOICE] no popup for %s (Confirm Commands is off)" % c)
 		return
 	if msg.is_empty():
 		msg = VoicePacks.confirm_text(c, VoicePacks.current())
 	if msg.is_empty():
 		msg = VoiceCommands.confirm_text(c)
+	main._log("[VOICE] popup for %s: %s" % [c, msg])
 	_notice(msg, 1.8)
 
 static func _clean(s: String) -> String:

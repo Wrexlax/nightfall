@@ -78,6 +78,10 @@ func _test_mic_info() -> void:
 	_check(MeteorClient.mic_info(MeteorClient.parse_info(with_mic.replace("47902", "0"), 47984)).is_empty(), "port 0 is no offer")
 	_check(MeteorClient.mic_info(MeteorClient.parse_info(with_mic.replace("aes256gcm", "none"), 47984)).is_empty(), "unknown encryption is no offer")
 	_check(MeteorClient.mic_info(MeteorClient.parse_info(with_mic.replace("13be4fea", ""), 47984)).is_empty(), "a short key is no offer")
+	_check(not MeteorClient.mic_wants_register(mic), "an older Meteor doesn't ask for the session key")
+	var registering := MeteorClient.mic_info(MeteorClient.parse_info(with_mic.replace('"encryption"', '"register":"/meteor/mic/session","encryption"'), 47984))
+	_check(MeteorClient.mic_wants_register(registering), "this port's Meteor asks for the session key")
+	_check(not MeteorClient.mic_wants_register({"register": "/elsewhere"}), "only at the path Nightfall knows")
 
 func _test_check_key() -> void:
 	_check(MeteorClient.check_key("", KEY) == MeteorClient.KeyCheck.NEW, "the first key is new")

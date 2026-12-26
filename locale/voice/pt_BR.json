@@ -233,6 +233,304 @@
 		"page down": [
 			"página abaixo",
 			"page down"
+		],
+		"head lock tilt": [
+			"trava cabeça inclinação",
+			"trava cabeça inclinada"
+		],
+		"head lock level": [
+			"trava cabeça nivelada",
+			"trava cabeça reta"
+		],
+		"reset positions": [
+			"redefinir posições",
+			"posições padrão",
+			"redefinir posição da tela"
+		],
+		"screen size #": [
+			"tamanho da tela #",
+			"largura da tela #"
+		],
+		"bigger screen": [
+			"tela maior",
+			"aumentar tela",
+			"ampliar tela"
+		],
+		"smaller screen": [
+			"tela menor",
+			"diminuir tela",
+			"reduzir tela"
+		],
+		"screen distance #": [
+			"distância da tela #"
+		],
+		"hide screens": [
+			"ocultar telas",
+			"esconder telas",
+			"ocultar todas as telas"
+		],
+		"show screens": [
+			"mostrar telas",
+			"mostrar todas as telas"
+		],
+		"cursor size #": [
+			"tamanho do cursor #"
+		],
+		"bigger cursor": [
+			"cursor maior",
+			"aumentar cursor"
+		],
+		"smaller cursor": [
+			"cursor menor",
+			"diminuir cursor"
+		],
+		"hide pc cursor": [
+			"ocultar cursor do pc",
+			"esconder cursor do pc",
+			"ocultar ponteiro do mouse"
+		],
+		"show pc cursor": [
+			"mostrar cursor do pc",
+			"mostrar ponteiro do mouse"
+		],
+		"open display": [
+			"abrir tela",
+			"aba tela"
+		],
+		"open picture": [
+			"abrir imagem",
+			"aba imagem"
+		],
+		"open stream": [
+			"abrir streaming",
+			"aba streaming"
+		],
+		"open ai 3d": [
+			"abrir ia 3d",
+			"abrir 3d",
+			"abrir ai 3d"
+		],
+		"open control": [
+			"abrir controles",
+			"aba controles"
+		],
+		"open buttons": [
+			"abrir botões",
+			"aba botões"
+		],
+		"open screens": [
+			"abrir telas",
+			"aba telas",
+			"abrir monitores"
+		],
+		"advanced settings": [
+			"configurações avançadas",
+			"abrir configurações",
+			"configurações"
+		],
+		"headset page": [
+			"página do headset",
+			"abrir headset",
+			"mostrar temperaturas"
+		],
+		"connection page": [
+			"página de conexão",
+			"abrir conexão",
+			"mostrar conexão"
+		],
+		"find stronger node": [
+			"buscar nó mais forte",
+			"encontrar nó mais forte",
+			"buscar nó melhor"
+		],
+		"voice commands": [
+			"comandos de voz",
+			"o que posso dizer",
+			"mostrar comandos de voz"
+		],
+		"licenses": [
+			"licenças",
+			"mostrar licenças"
+		],
+		"language": [
+			"idioma",
+			"idiomas",
+			"abrir idioma"
+		],
+		"apply layout": [
+			"aplicar layout",
+			"aplicar disposição"
+		],
+		"save layout": [
+			"salvar layout",
+			"salvar disposição"
+		],
+		"next layout": [
+			"próximo layout",
+			"próxima disposição",
+			"outro layout"
+		],
+		"layout #": [
+			"layout #",
+			"disposição #"
+		],
+		"brightness #": [
+			"brilho #"
+		],
+		"contrast #": [
+			"contraste #"
+		],
+		"gamma #": [
+			"gama #"
+		],
+		"sharpen #": [
+			"nitidez #"
+		],
+		"sharpen off": [
+			"nitidez desligada",
+			"tirar nitidez",
+			"nitidez desativada"
+		],
+		"custom buttons on": [
+			"botões personalizados ligados",
+			"ativar botões personalizados",
+			"meus botões ligados"
+		],
+		"custom buttons off": [
+			"botões personalizados desligados",
+			"desativar botões personalizados",
+			"meus botões desligados"
+		],
+		"volume # db": [
+			"volume # decibéis",
+			"volume # db"
+		],
+		"volume normal": [
+			"volume normal",
+			"redefinir volume"
+		],
+		"windows dictation": [
+			"ditado do windows",
+			"ditado",
+			"ditar"
+		],
+		"arrow up": [
+			"seta para cima",
+			"seta cima"
+		],
+		"arrow down": [
+			"seta para baixo",
+			"seta baixo"
+		],
+		"arrow left": [
+			"seta para esquerda",
+			"seta esquerda"
+		],
+		"arrow right": [
+			"seta para direita",
+			"seta direita"
+		],
+		"home key": [
+			"tecla home",
+			"tecla início"
+		],
+		"end key": [
+			"tecla end",
+			"tecla fim"
+		],
+		"insert key": [
+			"tecla insert"
+		],
+		"space": [
+			"espaço",
+			"barra de espaço"
+		],
+		"caps lock": [
+			"caps lock",
+			"maiúsculas travadas"
+		],
+		"back tab": [
+			"shift tab",
+			"tab para trás"
+		],
+		"control alt delete": [
+			"control alt delete",
+			"ctrl alt del"
+		],
+		"snap left": [
+			"encaixar à esquerda",
+			"janela à esquerda"
+		],
+		"snap right": [
+			"encaixar à direita",
+			"janela à direita"
+		],
+		"maximize": [
+			"maximizar",
+			"maximizar janela"
+		],
+		"minimize": [
+			"minimizar",
+			"minimizar janela"
+		],
+		"full screen": [
+			"tela cheia",
+			"sair da tela cheia"
+		],
+		"move to left monitor": [
+			"para monitor esquerdo",
+			"janela para monitor esquerdo",
+			"monitor esquerdo"
+		],
+		"move to right monitor": [
+			"para monitor direito",
+			"janela para monitor direito",
+			"monitor direito"
+		],
+		"task view": [
+			"visão de tarefas"
+		],
+		"clipboard history": [
+			"área de transferência",
+			"histórico da área de transferência",
+			"mostrar área de transferência"
+		],
+		"emoji": [
+			"emoji",
+			"emojis"
+		],
+		"play pause": [
+			"reproduzir pausar",
+			"reproduzir",
+			"pausar"
+		],
+		"next track": [
+			"próxima música",
+			"próxima faixa",
+			"pular música"
+		],
+		"previous track": [
+			"música anterior",
+			"faixa anterior"
+		],
+		"stop playback": [
+			"parar reprodução",
+			"parar música",
+			"parar vídeo"
+		],
+		"pc volume up": [
+			"aumentar volume do pc",
+			"subir volume do pc",
+			"aumentar volume do computador"
+		],
+		"pc volume down": [
+			"diminuir volume do pc",
+			"baixar volume do pc",
+			"diminuir volume do computador"
+		],
+		"pc mute": [
+			"silenciar pc",
+			"silenciar computador"
 		]
 	},
 	"typing": {
@@ -271,5 +569,13 @@
 		"note": "Segure seu botão de voz e diga um comando sozinho.",
 		"note_prefix": "Comece cada comando com “Nightfall”.",
 		"note_off": "Os comandos de voz estão desligados: tudo o que você diz é digitado."
-	}
+	},
+	"units": [
+		"por cento",
+		"metros",
+		"metro",
+		"m"
+	],
+	"numbers": {"zero": 0, "dois": 2, "três": 3, "quatro": 4, "cinco": 5, "seis": 6, "sete": 7, "oito": 8, "nove": 9, "dez": 10, "onze": 11, "doze": 12, "treze": 13, "catorze": 14, "quinze": 15, "dezesseis": 16, "dezessete": 17, "dezoito": 18, "dezenove": 19, "vinte": 20, "vinte e um": 21, "vinte e dois": 22, "vinte e três": 23, "vinte e quatro": 24, "vinte e cinco": 25, "vinte e seis": 26, "vinte e sete": 27, "vinte e oito": 28, "vinte e nove": 29, "trinta": 30, "trinta e um": 31, "trinta e dois": 32, "trinta e três": 33, "trinta e quatro": 34, "trinta e cinco": 35, "trinta e seis": 36, "trinta e sete": 37, "trinta e oito": 38, "trinta e nove": 39, "quarenta": 40, "quarenta e um": 41, "quarenta e dois": 42, "quarenta e três": 43, "quarenta e quatro": 44, "quarenta e cinco": 45, "quarenta e seis": 46, "quarenta e sete": 47, "quarenta e oito": 48, "quarenta e nove": 49, "cinquenta": 50, "cinquenta e um": 51, "cinquenta e dois": 52, "cinquenta e três": 53, "cinquenta e quatro": 54, "cinquenta e cinco": 55, "cinquenta e seis": 56, "cinquenta e sete": 57, "cinquenta e oito": 58, "cinquenta e nove": 59, "sessenta": 60, "sessenta e um": 61, "sessenta e dois": 62, "sessenta e três": 63, "sessenta e quatro": 64, "sessenta e cinco": 65, "sessenta e seis": 66, "sessenta e sete": 67, "sessenta e oito": 68, "sessenta e nove": 69, "setenta": 70, "setenta e um": 71, "setenta e dois": 72, "setenta e três": 73, "setenta e quatro": 74, "setenta e cinco": 75, "setenta e seis": 76, "setenta e sete": 77, "setenta e oito": 78, "setenta e nove": 79, "oitenta": 80, "oitenta e um": 81, "oitenta e dois": 82, "oitenta e três": 83, "oitenta e quatro": 84, "oitenta e cinco": 85, "oitenta e seis": 86, "oitenta e sete": 87, "oitenta e oito": 88, "oitenta e nove": 89, "noventa": 90, "noventa e um": 91, "noventa e dois": 92, "noventa e três": 93, "noventa e quatro": 94, "noventa e cinco": 95, "noventa e seis": 96, "noventa e sete": 97, "noventa e oito": 98, "noventa e nove": 99, "cem": 100, "cento e dez": 110, "cento e vinte": 120, "cento e vinte e cinco": 125, "cento e trinta": 130, "cento e quarenta": 140, "cento e cinquenta": 150, "cento e sessenta": 160, "cento e setenta": 170, "cento e setenta e cinco": 175, "cento e oitenta": 180, "cento e noventa": 190, "duzentos": 200, "duzentos e dez": 210, "duzentos e vinte": 220, "duzentos e vinte e cinco": 225, "duzentos e trinta": 230, "duzentos e quarenta": 240, "duzentos e cinquenta": 250, "duzentos e sessenta": 260, "duzentos e setenta": 270, "duzentos e setenta e cinco": 275, "duzentos e oitenta": 280, "duzentos e noventa": 290, "trezentos": 300, "trezentos e dez": 310, "trezentos e vinte": 320, "trezentos e vinte e cinco": 325, "trezentos e trinta": 330, "trezentos e quarenta": 340, "trezentos e cinquenta": 350, "trezentos e sessenta": 360, "trezentos e setenta": 370, "trezentos e setenta e cinco": 375, "trezentos e oitenta": 380, "trezentos e noventa": 390, "quatrocentos": 400, "duas": 2},
+	"languages": {"inglês": "english", "alemão": "german", "holandês": "dutch", "africâner": "afrikaans", "sueco": "swedish", "dinamarquês": "danish", "norueguês": "norwegian", "bokmål norueguês": "norwegian", "finlandês": "finnish", "francês": "french", "espanhol": "spanish", "italiano": "italian", "português": "portuguese", "polonês": "polish", "tcheco": "czech", "russo": "russian", "ucraniano": "ukrainian", "turco": "turkish", "japonês": "japanese", "coreano": "korean", "chinês simplificado": "simplified chinese", "chinês": "simplified chinese", "chinês tradicional": "traditional chinese"}
 }

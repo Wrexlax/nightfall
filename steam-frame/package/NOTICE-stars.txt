@@ -1,0 +1,29 @@
+The stars in the Artemis backgrounds: for non-commercial use only
+
+The stars in those pictures are drawn from two star catalogues made with the
+European Space Agency's Hipparcos satellite. Nearly all come from the
+Hipparcos Catalogue, and ten from the Tycho-2 Catalogue.
+
+    Credit: ESA
+    ESA, 1997, The Hipparcos and Tycho Catalogues, ESA SP-1200
+    https://www.cosmos.esa.int/web/hipparcos/catalogues
+
+    Hog, E., et al. (2000), The Tycho-2 catalogue of the 2.5 million
+    brightest stars, Astronomy & Astrophysics 355, L27-L30
+
+ESA distributes the Hipparcos and Tycho Catalogues under the Creative Commons
+Attribution-NonCommercial 3.0 IGO licence:
+https://creativecommons.org/licenses/by-nc/3.0/igo/
+
+What that means here: the Artemis pictures contain these stars, so those
+pictures (the files named artemis_schluter) are for non-commercial use only.
+Anyone who wants to use them commercially needs ESA's permission first:
+https://www.cosmos.esa.int/web/esdc/terms-and-conditions
+Nightfall's code is not affected. It stays under the GNU General Public
+License, version 3.
+
+Changes made: only the brighter stars were used. They were turned to show the
+sky as it stands over a spot on the Moon, and drawn as small round spots whose
+size, brightness and colour were worked out from the catalogues' values.
+
+ESA and the catalogues' authors do not endorse this software.

@@ -55,6 +55,11 @@ public:
     float level() const { return level_.load(); }
     // Why capture stopped by itself (the device went away), or empty.
     std::string error() const;
+    // This session's public key, hex (what every packet carries; nothing
+    // secret). Nightfall tells Meteor it over TCP from the streaming address,
+    // so Meteor plays only this session (meteor/src/mic.rs, "register").
+    // Empty when not started.
+    std::string session_key_hex() const;
 
     static constexpr int SAMPLE_RATE = 48000;
     static constexpr int FRAME_SAMPLES = 480; // 10 ms

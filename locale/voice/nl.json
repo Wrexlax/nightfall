@@ -209,6 +209,305 @@
 		"page down": [
 			"pagina omlaag",
 			"page down"
+		],
+		"head lock tilt": [
+			"hoofdvergrendeling kantelen",
+			"hoofdvergrendeling gekanteld"
+		],
+		"head lock level": [
+			"hoofdvergrendeling recht",
+			"hoofdvergrendeling rechtop"
+		],
+		"reset positions": [
+			"posities herstellen",
+			"standaardposities",
+			"schermpositie herstellen"
+		],
+		"screen size #": [
+			"schermgrootte #",
+			"schermbreedte #"
+		],
+		"bigger screen": [
+			"groter scherm",
+			"scherm groter",
+			"scherm vergroten"
+		],
+		"smaller screen": [
+			"kleiner scherm",
+			"scherm kleiner",
+			"scherm verkleinen"
+		],
+		"screen distance #": [
+			"schermafstand #",
+			"afstand tot scherm #"
+		],
+		"hide screens": [
+			"schermen verbergen",
+			"verberg schermen",
+			"alle schermen verbergen"
+		],
+		"show screens": [
+			"schermen tonen",
+			"toon schermen",
+			"schermen weergeven"
+		],
+		"cursor size #": [
+			"cursorgrootte #"
+		],
+		"bigger cursor": [
+			"grotere cursor",
+			"cursor groter",
+			"cursor vergroten"
+		],
+		"smaller cursor": [
+			"kleinere cursor",
+			"cursor kleiner",
+			"cursor verkleinen"
+		],
+		"hide pc cursor": [
+			"pc cursor verbergen",
+			"verberg pc cursor",
+			"muisaanwijzer verbergen"
+		],
+		"show pc cursor": [
+			"pc cursor tonen",
+			"toon pc cursor",
+			"muisaanwijzer tonen"
+		],
+		"open display": [
+			"weergave openen",
+			"tabblad weergave"
+		],
+		"open picture": [
+			"beeld openen",
+			"tabblad beeld"
+		],
+		"open stream": [
+			"stream openen",
+			"tabblad stream"
+		],
+		"open ai 3d": [
+			"ai 3d openen",
+			"3d openen"
+		],
+		"open control": [
+			"bediening openen",
+			"tabblad bediening"
+		],
+		"open buttons": [
+			"knoppen openen",
+			"tabblad knoppen"
+		],
+		"open screens": [
+			"schermen openen",
+			"tabblad schermen",
+			"monitoren openen"
+		],
+		"advanced settings": [
+			"geavanceerde instellingen",
+			"instellingen openen",
+			"instellingen"
+		],
+		"headset page": [
+			"headset pagina",
+			"headset openen",
+			"temperaturen tonen"
+		],
+		"connection page": [
+			"verbindingspagina",
+			"verbinding openen",
+			"verbinding tonen"
+		],
+		"find stronger node": [
+			"sterker knooppunt zoeken",
+			"zoek sterker knooppunt",
+			"beter knooppunt zoeken"
+		],
+		"voice commands": [
+			"spraakopdrachten",
+			"wat kan ik zeggen",
+			"spraakopdrachten tonen"
+		],
+		"licenses": [
+			"licenties",
+			"licenties tonen"
+		],
+		"language": [
+			"taal",
+			"talen",
+			"taal openen"
+		],
+		"apply layout": [
+			"indeling toepassen",
+			"layout toepassen"
+		],
+		"save layout": [
+			"indeling opslaan",
+			"layout opslaan"
+		],
+		"next layout": [
+			"volgende indeling",
+			"volgende layout",
+			"andere indeling"
+		],
+		"layout #": [
+			"indeling #",
+			"layout #"
+		],
+		"brightness #": [
+			"helderheid #"
+		],
+		"contrast #": [
+			"contrast #"
+		],
+		"gamma #": [
+			"gamma #"
+		],
+		"sharpen #": [
+			"verscherpen #",
+			"scherpte #"
+		],
+		"sharpen off": [
+			"verscherpen uit",
+			"scherpte uit"
+		],
+		"custom buttons on": [
+			"eigen knoppen aan",
+			"aangepaste knoppen aan"
+		],
+		"custom buttons off": [
+			"eigen knoppen uit",
+			"aangepaste knoppen uit"
+		],
+		"volume # db": [
+			"volume # decibel",
+			"volume # db"
+		],
+		"volume normal": [
+			"volume normaal",
+			"normaal volume",
+			"volume herstellen"
+		],
+		"windows dictation": [
+			"windows dictee",
+			"dictee",
+			"dicteren"
+		],
+		"arrow up": [
+			"pijl omhoog",
+			"pijltje omhoog"
+		],
+		"arrow down": [
+			"pijl omlaag",
+			"pijltje omlaag"
+		],
+		"arrow left": [
+			"pijl links",
+			"pijl naar links"
+		],
+		"arrow right": [
+			"pijl rechts",
+			"pijl naar rechts"
+		],
+		"home key": [
+			"home toets"
+		],
+		"end key": [
+			"end toets"
+		],
+		"insert key": [
+			"insert toets"
+		],
+		"space": [
+			"spatie",
+			"spatiebalk"
+		],
+		"caps lock": [
+			"caps lock"
+		],
+		"back tab": [
+			"shift tab",
+			"terug tab"
+		],
+		"control alt delete": [
+			"control alt delete",
+			"ctrl alt delete"
+		],
+		"snap left": [
+			"venster links vastzetten",
+			"venster naar links"
+		],
+		"snap right": [
+			"venster rechts vastzetten",
+			"venster naar rechts"
+		],
+		"maximize": [
+			"maximaliseren",
+			"venster maximaliseren"
+		],
+		"minimize": [
+			"minimaliseren",
+			"venster minimaliseren"
+		],
+		"full screen": [
+			"volledig scherm",
+			"volledig scherm sluiten"
+		],
+		"move to left monitor": [
+			"naar linker monitor",
+			"venster naar linker monitor",
+			"linker monitor"
+		],
+		"move to right monitor": [
+			"naar rechter monitor",
+			"venster naar rechter monitor",
+			"rechter monitor"
+		],
+		"task view": [
+			"taakweergave"
+		],
+		"clipboard history": [
+			"klembord",
+			"klembordgeschiedenis",
+			"klembord tonen"
+		],
+		"emoji": [
+			"emoji",
+			"emoji's"
+		],
+		"play pause": [
+			"afspelen pauzeren",
+			"afspelen",
+			"pauze"
+		],
+		"next track": [
+			"volgend nummer",
+			"volgend liedje",
+			"nummer overslaan"
+		],
+		"previous track": [
+			"vorig nummer",
+			"vorig liedje"
+		],
+		"stop playback": [
+			"afspelen stoppen",
+			"muziek stoppen",
+			"video stoppen"
+		],
+		"pc volume up": [
+			"pc harder",
+			"pc volume omhoog",
+			"computer harder"
+		],
+		"pc volume down": [
+			"pc zachter",
+			"pc volume omlaag",
+			"computer zachter"
+		],
+		"pc mute": [
+			"pc dempen",
+			"computer dempen",
+			"pc geluid uit"
 		]
 	},
 	"typing": {
@@ -247,5 +546,12 @@
 		"note": "Houd je spraakknop ingedrukt en zeg een opdracht op zichzelf.",
 		"note_prefix": "Begin elke opdracht met „Nightfall”.",
 		"note_off": "Spraakopdrachten staan uit: alles wat je zegt wordt getypt."
-	}
+	},
+	"units": [
+		"procent",
+		"meter",
+		"m"
+	],
+	"numbers": {"nul": 0, "één": 1, "twee": 2, "drie": 3, "vier": 4, "vijf": 5, "zes": 6, "zeven": 7, "acht": 8, "negen": 9, "tien": 10, "elf": 11, "twaalf": 12, "dertien": 13, "veertien": 14, "vijftien": 15, "zestien": 16, "zeventien": 17, "achttien": 18, "negentien": 19, "twintig": 20, "eenentwintig": 21, "tweeëntwintig": 22, "drieëntwintig": 23, "vierentwintig": 24, "vijfentwintig": 25, "zesentwintig": 26, "zevenentwintig": 27, "achtentwintig": 28, "negenentwintig": 29, "dertig": 30, "eenendertig": 31, "tweeëndertig": 32, "drieëndertig": 33, "vierendertig": 34, "vijfendertig": 35, "zesendertig": 36, "zevenendertig": 37, "achtendertig": 38, "negenendertig": 39, "veertig": 40, "eenenveertig": 41, "tweeënveertig": 42, "drieënveertig": 43, "vierenveertig": 44, "vijfenveertig": 45, "zesenveertig": 46, "zevenenveertig": 47, "achtenveertig": 48, "negenenveertig": 49, "vijftig": 50, "eenenvijftig": 51, "tweeënvijftig": 52, "drieënvijftig": 53, "vierenvijftig": 54, "vijfenvijftig": 55, "zesenvijftig": 56, "zevenenvijftig": 57, "achtenvijftig": 58, "negenenvijftig": 59, "zestig": 60, "eenenzestig": 61, "tweeënzestig": 62, "drieënzestig": 63, "vierenzestig": 64, "vijfenzestig": 65, "zesenzestig": 66, "zevenenzestig": 67, "achtenzestig": 68, "negenenzestig": 69, "zeventig": 70, "eenenzeventig": 71, "tweeënzeventig": 72, "drieënzeventig": 73, "vierenzeventig": 74, "vijfenzeventig": 75, "zesenzeventig": 76, "zevenenzeventig": 77, "achtenzeventig": 78, "negenenzeventig": 79, "tachtig": 80, "eenentachtig": 81, "tweeëntachtig": 82, "drieëntachtig": 83, "vierentachtig": 84, "vijfentachtig": 85, "zesentachtig": 86, "zevenentachtig": 87, "achtentachtig": 88, "negenentachtig": 89, "negentig": 90, "eenennegentig": 91, "tweeënnegentig": 92, "drieënnegentig": 93, "vierennegentig": 94, "vijfennegentig": 95, "zesennegentig": 96, "zevenennegentig": 97, "achtennegentig": 98, "negenennegentig": 99, "honderd": 100, "honderdtien": 110, "honderdtwintig": 120, "honderdvijfentwintig": 125, "honderddertig": 130, "honderdveertig": 140, "honderdvijftig": 150, "honderdzestig": 160, "honderdzeventig": 170, "honderdvijfenzeventig": 175, "honderdtachtig": 180, "honderdnegentig": 190, "tweehonderd": 200, "tweehonderdtien": 210, "tweehonderdtwintig": 220, "tweehonderdvijfentwintig": 225, "tweehonderddertig": 230, "tweehonderdveertig": 240, "tweehonderdvijftig": 250, "tweehonderdzestig": 260, "tweehonderdzeventig": 270, "tweehonderdvijfenzeventig": 275, "tweehonderdtachtig": 280, "tweehonderdnegentig": 290, "driehonderd": 300, "driehonderdtien": 310, "driehonderdtwintig": 320, "driehonderdvijfentwintig": 325, "driehonderddertig": 330, "driehonderdveertig": 340, "driehonderdvijftig": 350, "driehonderdzestig": 360, "driehonderdzeventig": 370, "driehonderdvijfenzeventig": 375, "driehonderdtachtig": 380, "driehonderdnegentig": 390, "vierhonderd": 400},
+	"languages": {"Engels": "english", "Duits": "german", "Nederlands": "dutch", "Afrikaans": "afrikaans", "Zweeds": "swedish", "Deens": "danish", "Noors": "norwegian", "Noors - Bokmål": "norwegian", "Fins": "finnish", "Frans": "french", "Spaans": "spanish", "Italiaans": "italian", "Portugees": "portuguese", "Pools": "polish", "Tsjechisch": "czech", "Russisch": "russian", "Oekraïens": "ukrainian", "Turks": "turkish", "Japans": "japanese", "Koreaans": "korean", "Mandarijn": "simplified chinese", "Chinees": "simplified chinese"}
 }

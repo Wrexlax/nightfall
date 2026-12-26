@@ -11,7 +11,8 @@ func _init() -> void:
 	assert(patch.contains("main/main.cpp") and patch.contains("scene/main/window.cpp"))
 	assert(patch.count("-") > 0 and patch.count("(DEBUG)\", ") == 2, "both places that add the suffix are removed")
 	var recipe := FileAccess.get_file_as_string("res://steam-frame/engine/README.md")
-	assert(recipe.contains("BUILD_NAME=nightfall4") and recipe.contains("0004-no-debug-suffix-in-the-title.patch"))
+	# The recipe names the engine after its latest patch (0007).
+	assert(recipe.contains("BUILD_NAME=nightfall7") and recipe.contains("0007-eye-pictures-follow-the-viewport-size.patch") and recipe.contains("0004-no-debug-suffix-in-the-title.patch") and recipe.contains("0005-hidden-layers-keep-their-swapchain.patch") and recipe.contains("0006-free-old-swapchains-first.patch"))
 	assert(FrameEngine.level_of("nightfall4") == FrameEngine.PLAIN_WINDOW_TITLE)
 	assert(FrameEngine.level_of("nightfall4") >= FrameEngine.BACKGROUND_OPACITY, "PT Fade still counts on the newer engine")
 	# The app no longer tries to set the title itself.
@@ -19,7 +20,7 @@ func _init() -> void:
 
 	var home := "https://github.com/Wrexlax/nightfall"
 	var names := Licences.names(true)
-	assert("\n".join(Licences.lines(names.find("Nightfall for Steam Frame"), true)).contains(home))
+	assert("\n".join(Licences.lines(names.find("Nightfall (Unofficial Steam Frame Port)"), true)).contains(home))
 	for path in ["res://README.md", "res://steam-frame/package/README.txt"]:
 		var text := FileAccess.get_file_as_string(path)
 		assert(text.contains(home), "%s says where the port lives" % path)

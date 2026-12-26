@@ -16,14 +16,13 @@
 // ordinary memory (NV12). Shrinking it there to the model's size costs a
 // fraction of a millisecond and reads nothing back from the graphics chip.
 // Nightfall's desktop Linux path reads the picture back instead (2 to 6 ms
-// on the main thread each time, measured on the Frame in 5h).
+// on the main thread each time on the Frame).
 //
-// On the graphics chip as well (a test, 7j): the same picture from the decoder
-// can go to ncnn's Vulkan backend, the engine upstream's desktop Linux build
-// uses, running the EdgePad 512x288 model that Meteor runs on the PC. At 90 Hz
-// the graphics chip has time to spare that it did not have at 144, and the
-// processor model slows voice typing. Whether it is better is for the headset
-// to say.
+// On the graphics chip as well: the same picture from the decoder can go to
+// ncnn's Vulkan backend, the engine upstream's desktop Linux build uses,
+// running the EdgePad models Meteor runs on the PC. At 90 Hz the graphics chip
+// has time to spare that it does not have at 144, and the processor model
+// slows voice typing; AI 3D > Runs On chooses.
 //
 // The output is what the rest of Nightfall already expects from its other
 // depth engines (DepthEstimator.java, MidasDepthEngine): one byte per texel,
@@ -50,8 +49,12 @@ public:
         int height;
         bool half_precision;   // run the arithmetic in 16-bit floats
         bool graphics;         // run on the graphics chip (ncnn on Vulkan); `file` is then the name both of its files start with
+        // A graphics-chip model whose weights are another model's, byte for
+        // byte: the name that other's files start with. Its own description
+        // (.ncnn.param) is still its own; only the weights (.ncnn.bin) are shared.
+        const char *weights = nullptr;
     };
-    static constexpr int MODEL_COUNT = 3;
+    static constexpr int MODEL_COUNT = 9;
     // Whether this build can run a model on the graphics chip at all.
     static bool graphics_engine_built();
     // Whether a model's file is (or files are) in the models folder.

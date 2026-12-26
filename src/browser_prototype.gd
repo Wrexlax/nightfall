@@ -149,7 +149,7 @@ func stop(close_workspace: bool = false) -> void:
 		main.video_presentation.deactivate_native(false)
 	elif screen != null:
 		for layer in [screen.comp_cylinder, screen.comp_cylinder_left, screen.comp_cylinder_right,
-			screen.comp_grab_bar, screen.comp_corner_layer]:
+			screen.comp_grab_bar, screen.comp_corner_layer, screen.comp_controls_quad]:
 			if layer: layer.visible = false
 	uploader.close_browser_prototype()
 	active = false

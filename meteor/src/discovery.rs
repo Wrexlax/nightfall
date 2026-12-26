@@ -30,6 +30,9 @@ pub struct Features {
     /// Whether an address has a stream running through Meteor
     /// (`Stats::is_streaming`): who may ask for a media key to be pressed.
     pub streaming: Option<Arc<dyn Fn(std::net::IpAddr) -> bool + Send + Sync>>,
+    /// Steam Frame port: streaming, or had a stream set up lately
+    /// (`Stats::streamed_recently`): who may change the virtual displays.
+    pub recent_client: Option<Arc<dyn Fn(std::net::IpAddr) -> bool + Send + Sync>>,
 }
 
 /// Bumped when the client has to change how it talks to Meteor.
@@ -69,15 +72,31 @@ pub fn info(map: &PortMap, features: &Features) -> serde_json::Value {
         // but both links for now", from a headset that watches that link.
         // "media-keys" (added below, where it is true): /meteor/media
         // presses a volume or playback key on this PC for a streaming client.
-        "fixes": ["quiet-flows", "mic-stereo", "second-link", "second-link-only", "link-sync", "link-hold", "control-both", "side-both", "depth-live"],
-        // The Stream Link choice last picked (0 both links, 1 the adapter
+        "fixes": ["quiet-flows", "mic-stereo", "second-link", "second-link-only", "link-sync", "link-hold", "control-both", "side-both", "depth-live", "cursor-sync"],
+        // The Stream Connection choice last picked (0 both links, 1 the adapter
         // first, 2 Wi-Fi only) and the number of the last pick made in the
         // tray menu; see proxy.rs, LINK_WANTED.
         "link": link_pick(),
+        // "cursor-sync": Hide PC Cursor as picked in the tray menu (cursor_pick.rs).
+        "cursor": crate::cursor_pick::page(),
     });
     if crate::media_keys::SUPPORTED {
         if let Some(fixes) = info["fixes"].as_array_mut() {
             fixes.push(json!("media-keys"));
+        }
+    }
+    // "cursor-shape": /meteor/cursor says which of Windows'
+    // cursors the PC shows, for a streaming client (cursor_shape.rs).
+    if crate::cursor_shape::SUPPORTED {
+        if let Some(fixes) = info["fixes"].as_array_mut() {
+            fixes.push(json!("cursor-shape"));
+        }
+    }
+    // "mouse-moves": /meteor/mouse says when the PC's own mouse moves
+    // (pc_mouse.rs).
+    if crate::pc_mouse::SUPPORTED {
+        if let Some(fixes) = info["fixes"].as_array_mut() {
+            fixes.push(json!("mouse-moves"));
         }
     }
     // Optional features; older clients ignore keys they don't know. Both
@@ -93,6 +112,9 @@ pub fn info(map: &PortMap, features: &Features) -> serde_json::Value {
             "port": port,
             "formats": [crate::mic::FORMAT_OPUS_48K_MONO, crate::mic::FORMAT_PCM_S16LE_48K_MONO],
             "encryption": crate::crypto::ENCRYPTION,
+            // Steam Frame port: a headset tells its session key here first
+            // (mic.rs, "Who may send").
+            "register": MIC_SESSION_PATH,
         });
     }
     if let Some(port) = features.xr_port {
@@ -129,7 +151,7 @@ fn depth_offered(features: &Features) -> bool {
     features.depth.as_ref().is_some_and(|(_, depth)| depth.enabled() && depth.active_model().is_some())
 }
 
-/// The Stream Link choice and the number of the last pick in the tray menu.
+/// The Stream Connection choice and the number of the last pick in the tray menu.
 fn link_pick() -> serde_json::Value {
     json!({
         "choice": crate::proxy::LINK_WANTED.load(std::sync::atomic::Ordering::Relaxed),
@@ -144,7 +166,7 @@ const LINK_PATH: &str = "/meteor/link";
 pub async fn bind(port: u16) -> io::Result<TcpListener> {
     match crate::net::tcp_listener(port).await {
         Ok(listener) => Ok(listener),
-        Err(_) => TcpListener::bind(("0.0.0.0", port)).await,
+        Err(_) => TcpListener::bind((crate::net::ANY, port)).await,
     }
 }
 
@@ -184,7 +206,20 @@ async fn respond(mut stream: TcpStream, body: &str, _features: &Features) -> io:
     let headers = std::str::from_utf8(&request[..header_end]).map_err(|_|io::Error::other("Invalid HTTP headers"))?;
     let method = headers.split_whitespace().next().unwrap_or("").to_string();
     let path = headers.split_whitespace().nth(1).unwrap_or("").to_string();
+    // Steam Frame port: a hello says what kind of headset sends it.
+    if path == "/meteor" && method == "GET" {
+        crate::headset_kind::note(crate::headset_kind::from_headers(headers));
+    }
     if path == "/meteor/virtual" && method == "POST" {
+        // Changes the host's configuration: only for a headset on the home
+        // network that this PC's host has launched a stream for.
+        let peer = stream.peer_addr()?.ip().to_canonical();
+        let recent = _features.recent_client.as_ref().is_some_and(|recent| (**recent)(peer));
+        if !crate::proxy::second_link_address_ok(peer) || !recent {
+            log::info!("Virtual display request from {peer} refused: not a headset that has streamed from this PC");
+            write_json(&mut stream, 403, &json!({"error": "not a client that has streamed through Meteor"}).to_string()).await?;
+            return Ok(path);
+        }
         let length = virtual_body_length(headers)?;
         while request.len() < header_end + length {
             let n = tokio::time::timeout(std::time::Duration::from_secs(2), stream.read(&mut buf)).await
@@ -194,6 +229,31 @@ async fn respond(mut stream: TcpStream, body: &str, _features: &Features) -> io:
         }
         let body = &request[header_end..header_end + length];
         let (status, value) = handle_virtual(body).await;
+        write_json(&mut stream, status, &value.to_string()).await?;
+        return Ok(path);
+    }
+    if path == MIC_SESSION_PATH && method == "POST" {
+        let length = pairing_body_length(headers)?;
+        while request.len() < header_end + length {
+            let n = tokio::time::timeout(std::time::Duration::from_secs(2), stream.read(&mut buf)).await
+                .map_err(|_| io::Error::other("Microphone session body timed out"))??;
+            if n == 0 { return Err(io::Error::other("Truncated microphone session body")); }
+            request.extend_from_slice(&buf[..n]);
+        }
+        let peer = stream.peer_addr()?.ip().to_canonical();
+        let streaming = _features.streaming.as_ref().is_some_and(|streaming| (**streaming)(peer));
+        let (status, value) = match (streaming, parse_mic_session(&request[header_end..header_end + length]), crate::MIC.get()) {
+            (false, _, _) => (403, json!({"error": "not a streaming client"})),
+            (_, None, _) => (400, json!({"error": "session must be 64 hex digits"})),
+            (_, _, None) => (503, json!({"error": "no microphone device"})),
+            (true, Some(session), Some(mic)) => {
+                mic.register(peer, session);
+                (200, json!({"status": "registered"}))
+            }
+        };
+        if status != 200 {
+            log::info!("Microphone session from {peer} refused: {}", value["error"]);
+        }
         write_json(&mut stream, status, &value.to_string()).await?;
         return Ok(path);
     }
@@ -238,13 +298,45 @@ async fn respond(mut stream: TcpStream, body: &str, _features: &Features) -> io:
         // Answered like the link page: a press is not a line in the log.
         return Ok(LINK_PATH.to_string());
     }
+    if let Some(seen) = crate::cursor_shape::seen_in(&path) {
+        let peer = stream.peer_addr()?.ip();
+        let streaming = _features.streaming.as_ref().is_some_and(|streaming| (**streaming)(peer));
+        if method != "GET" || !streaming {
+            write_json(&mut stream, 403, &json!({"error": "not a streaming client"}).to_string()).await?;
+        } else {
+            let shape = crate::cursor_shape::after_change(seen, crate::cursor_shape::HOLD, crate::cursor_shape::now).await;
+            write_json(&mut stream, 200, &json!({"cursor": shape}).to_string()).await?;
+        }
+        // Asked again after every answer: kept out of the log like the link page.
+        return Ok(LINK_PATH.to_string());
+    }
+    if let Some(seen) = crate::pc_mouse::seen_in(&path) {
+        let peer = stream.peer_addr()?.ip();
+        let streaming = _features.streaming.as_ref().is_some_and(|streaming| (**streaming)(peer));
+        if method != "GET" || !streaming || !crate::pc_mouse::SUPPORTED {
+            write_json(&mut stream, 403, &json!({"error": "not a streaming client"}).to_string()).await?;
+        } else {
+            crate::pc_mouse::listen();
+            let moving = crate::pc_mouse::after_change(seen, crate::pc_mouse::HOLD, crate::pc_mouse::now).await;
+            write_json(&mut stream, 200, &json!({"moving": moving}).to_string()).await?;
+        }
+        return Ok(LINK_PATH.to_string());
+    }
+    // A streaming headset may add its Hide PC Cursor choice to the link
+    // page's address (cursor_pick.rs).
+    let (path, cursor_told) = match path.split_once('?') {
+        Some((base, query)) if base == LINK_PATH => (base.to_string(), crate::cursor_pick::from_query(query)),
+        _ => (path, None),
+    };
     if path == LINK_PATH && method == "GET" {
-        let mut page = json!({"service": "nightfall-meteor", "link": link_pick(), "depth": depth_offered(_features)});
         // Only a streaming headset shows a Mute key, so only it is told.
         let peer = stream.peer_addr()?.ip();
-        if _features.streaming.as_ref().is_some_and(|streaming| (**streaming)(peer))
-            && let Some(muted) = muted_now().await
-        {
+        let streaming = _features.streaming.as_ref().is_some_and(|streaming| (**streaming)(peer));
+        if streaming && let Some((hidden, rev)) = cursor_told {
+            crate::cursor_pick::told(hidden, rev);
+        }
+        let mut page = json!({"service": "nightfall-meteor", "link": link_pick(), "depth": depth_offered(_features), "cursor": crate::cursor_pick::page()});
+        if streaming && let Some(muted) = muted_now().await {
             page["muted"] = json!(muted);
         }
         write_json(&mut stream, 200, &page.to_string()).await?;
@@ -348,15 +440,36 @@ async fn handle_virtual(body: &[u8]) -> (u16, serde_json::Value) {
 async fn apply_virtual_on_windows(supervisor: &std::sync::Arc<crate::host::Supervisor>, count: u8, enabled: bool) -> (u16, serde_json::Value) {
     let conf_path = supervisor.instance.conf_path();
     let appdata = supervisor.instance.appdata();
-    if let Err(err) = crate::host::instance::set_virtual_display_mode(&conf_path, &appdata, count) {
-        log::error!("Virtual display mode update failed: {err}");
-        return (500, json!({"error": err}));
-    }
+    let changed = match crate::host::instance::set_virtual_display_mode(&conf_path, &appdata, count) {
+        Ok(changed) => changed,
+        Err(err) => {
+            log::error!("Virtual display mode update failed: {err}");
+            return (500, json!({"error": err}));
+        }
+    };
     log::info!("Virtual display: {} (count={count})", if enabled { "enabled" } else { "disabled" });
 
     // Load credentials from host.toml before entering spawn_blocking.
     let base = supervisor.instance.base;
     let state = crate::host::load_state();
+    // The host config only says whether virtual displays are on; how many come with
+    // each launch (virtual_displays=N). So going from 1 to 2 needs no config reload,
+    // as on Linux: the next launch makes them. (From upstream 82e8f51.)
+    if !changed {
+        let _ = tokio::task::spawn_blocking(move || {
+            // Clients paired since virtual displays were turned on still need the flag.
+            if let Err(err) = update_all_clients_virtual(base, &state.user, &state.password, enabled) {
+                log::warn!("Per-client virtual display update failed: {err}");
+            }
+        }).await;
+        log::info!("Virtual monitors: {count} from the next launch");
+        return (202, json!({
+            "status": if enabled { "enabled" } else { "disabled" },
+            "count": count,
+            "deferred": false,
+            "host_restarting": false,
+        }));
+    }
     let supervisor = supervisor.clone();
     let result = tokio::task::spawn_blocking(move || {
         // Best-effort: a host with no paired clients yet still needs the
@@ -441,7 +554,7 @@ fn patch_virtual_display_config(base: u16, user: &str, password: &str, count: u8
 #[cfg(windows)]
 /// A ureq agent for the managed host: self-signed certificate, fixed loopback
 /// only, no proxies and no redirects.
-fn vibepollo_agent() -> ureq::Agent {
+pub(crate) fn vibepollo_agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .proxy(None)
         .max_redirects(0)
@@ -486,7 +599,8 @@ fn update_all_clients_virtual(base: u16, user: &str, password: &str, enabled: bo
         let body = serde_json::json!({
             "uuid": uuid,
             "always_use_virtual_display": enabled,
-            "perm": 0xFFFF_FFFFu32,
+            // Steam Frame port: less the clipboard while sharing is off (tray).
+            "perm": crate::clipboard_guard::allowed(0xFFFF_FFFF),
         }).to_string();
         match agent
             .post(format!("https://127.0.0.1:{host_port}/api/clients/update"))
@@ -508,7 +622,7 @@ fn update_all_clients_virtual(base: u16, user: &str, password: &str, enabled: bo
 }
 
 #[cfg(windows)]
-fn vibepollo_basic_auth(user: &str, password: &str) -> String {
+pub(crate) fn vibepollo_basic_auth(user: &str, password: &str) -> String {
     const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let raw = format!("{user}:{password}");
     let mut out = String::from("Basic ");
@@ -541,6 +655,21 @@ fn pairing_body_length(headers: &str) -> io::Result<usize> {
     match size { Some(n) if json && n>0 && n<=4096 => Ok(n), _=>Err(io::Error::other("Pairing requires a bounded JSON body")) }
 }
 
+/// Steam Frame port: where a headset registers its microphone session key.
+pub const MIC_SESSION_PATH: &str = "/meteor/mic/session";
+
+/// The session key in `{"session": "<64 hex digits>"}`.
+fn parse_mic_session(body: &[u8]) -> Option<[u8; 32]> {
+    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let hex = value.get("session")?.as_str()?;
+    if hex.len() != 64 { return None; }
+    let mut key = [0u8; 32];
+    for (i, byte) in key.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok()?;
+    }
+    Some(key)
+}
+
 async fn write_json(stream: &mut TcpStream, status: u16, body: &str) -> io::Result<()> {
     let response=format!("HTTP/1.1 {status} Response\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
     stream.write_all(response.as_bytes()).await?;
@@ -550,6 +679,17 @@ async fn write_json(stream: &mut TcpStream, status: u16, body: &str) -> io::Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_microphone_session_is_64_hex_digits() {
+        let hex = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+        let key = parse_mic_session(format!("{{\"session\":\"{hex}\"}}").as_bytes()).unwrap();
+        assert_eq!(key[1], 0x11);
+        assert_eq!(key[31], 0xff);
+        assert!(parse_mic_session(b"{\"session\":\"abc\"}").is_none());
+        assert!(parse_mic_session(format!("{{\"session\":\"{}\"}}", "zz".repeat(32)).as_bytes()).is_none());
+        assert!(parse_mic_session(b"not json").is_none());
+    }
 
     #[test]
     fn a_media_key_is_pressed_only_for_a_streaming_client_and_only_if_known() {
@@ -567,6 +707,14 @@ mod tests {
         let info = info(&PortMap::new(47989, 1000).unwrap(), &Features::default());
         let says = info["fixes"].as_array().unwrap().iter().any(|fix| fix == "media-keys");
         assert_eq!(says, crate::media_keys::SUPPORTED);
+    }
+    #[test]
+    fn discovery_says_cursor_shape_only_where_it_can_be_told() {
+        let info = info(&PortMap::new(47989, 1000).unwrap(), &Features::default());
+        let says = info["fixes"].as_array().unwrap().iter().any(|fix| fix == "cursor-shape");
+        assert_eq!(says, crate::cursor_shape::SUPPORTED);
+        let says = info["fixes"].as_array().unwrap().iter().any(|fix| fix == "mouse-moves");
+        assert_eq!(says, crate::pc_mouse::SUPPORTED);
     }
     #[test]
     fn xr_discovery_is_absent_until_service_supplies_a_port() {

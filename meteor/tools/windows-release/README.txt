@@ -1,7 +1,7 @@
-Nightfall Meteor for Windows x64
+Nightfall Frame Meteor for Windows x64
 ================================
 
-This is the Steam Frame port's build of Meteor (its version ends in -sf):
+This is the Steam Frame port's build of Meteor (its version has -port in it):
 an unofficial build, not made by Nightfall's author. Its source, and where
 to report a problem with it: https://github.com/Wrexlax/nightfall
 Where the text below says "Quest", read "headset".
@@ -21,11 +21,10 @@ The included FFmpeg DLLs are required for this path. NVIDIA keeps its NVDEC
 path. Video Depth Anything's TensorRT download requires NVIDIA; the Vulkan
 VDA option requires compatible model graphs.
 
-Windows may ask to let Meteor communicate on private networks the first
-time it runs. Allow private networks so the Quest can reach the proxy and
-depth ports. The installer creates Start menu and uninstall entries for the
-current Windows user. It does not change firewall rules; automated firewall
-setup is still planned.
+The installer adds Windows Firewall rules for Meteor and its host, so the
+headset can reach them, and takes them out again when Meteor is uninstalled.
+It installs for the whole PC, in Program Files. Each Windows account has its
+own settings.
 
 Setup offers the built-in host and PCVR. It discovers installed VR games from
 Steam's VR application manifest across your Steam libraries. SteamVR handles
@@ -33,7 +32,7 @@ general VR games; Moss also has a Monado/xrizer profile. It encodes with NVENC o
 NVIDIA GPUs and AMF on AMD GPUs; older AMD encoders stop at 4096 pixels per
 side, so the headset sends smaller eyes to fit. Install SteamVR through Steam. PCVR setup registers Meteor's bundled
 SteamVR driver automatically. SteamVR and games are not redistributed.
-After installing a game, quit Meteor and use Set up Nightfall Meteor in Start.
+After installing a game, quit Meteor and use Set up Nightfall Frame Meteor in Start.
 Run Steam first so it can refresh its VR application list. PCVR setup can
 enable the SteamVR connection even before any game profiles are discovered.
 To pair, select this PC in Nightfall, then choose Game streaming host > Pair
@@ -46,14 +45,17 @@ steam-launch-options.txt as Moss's Steam launch options. VRChat uses the
 registered SteamVR driver and needs no Meteor launch options, as do other
 SteamVR games. Existing Steam
 settings are not automatically overwritten by the installer.
-Setup diagnostics: AppData\Local\Nightfall Meteor\setup-summary.json.
+Setup diagnostics: AppData\Local\Nightfall Frame Meteor\setup-summary.json.
 The built-in multi-monitor backend currently supports SDR displays on one GPU.
 
-Settings and state are stored in AppData\Roaming\Nightfall Meteor. Downloads,
-models, the pairing key, and meteor.log are in AppData\Local\Nightfall
-Meteor. Keep meteor.key if you move or reinstall Meteor: the Quest trusts
-that key. Uninstall leaves these data folders in place. The tray has an Open
-log item for troubleshooting.
+Settings and state are stored in AppData\Roaming\Nightfall Frame Meteor.
+Downloads, models, the pairing key, meteor.log and the built-in host's
+settings, pairings and logs (host-config) are in AppData\Local\Nightfall
+Frame Meteor, for each Windows account. Keep meteor.key if you move or reinstall Meteor: the Quest trusts
+that key. Uninstall asks whether to remove these data folders. The tray has an
+Open log item for troubleshooting.
 
-The source and licence are at https://github.com/tB0nE/nightfall . See
-share\doc\nightfall-meteor\LICENSE and THIRD_PARTY_NOTICES.txt in this package.
+The original's source and licence are at https://github.com/tB0nE/nightfall .
+See share\doc\nightfall-meteor\LICENSE and THIRD_PARTY_NOTICES.txt in this package.
+The streaming host (Vibepollo) has one change beside upstream's Meteor 0.9.0:
+share\doc\nightfall-meteor\runtime\Vibepollo-CHANGES.txt.

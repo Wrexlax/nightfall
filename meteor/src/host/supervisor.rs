@@ -280,7 +280,7 @@ mod tests {
 
     /// A fixed port can be some outgoing connection's local port.
     fn free_port() -> u16 {
-        std::net::TcpListener::bind(("0.0.0.0", 0)).unwrap().local_addr().unwrap().port()
+        std::net::TcpListener::bind((crate::net::ANY, 0)).unwrap().local_addr().unwrap().port()
     }
 
     #[test]

@@ -121,7 +121,7 @@ func start_stream(host_id: int, app_id: int, forced_resolution: Vector2i = Vecto
 			if _meteor.is_empty():
 				main._log("[METEOR] Meteor didn't answer; streaming without it (no AI 3D depth or microphone this session)")
 				if main.settings.host.ai_3d_speed > 0 and main.ui_controller:
-					main.ui_controller.show_temporary_status("Nightfall Meteor didn't answer: no AI 3D this session. Check it's running on the PC, then reconnect.", 8.0)
+					main.ui_controller.show_temporary_status("Nightfall Frame Meteor didn't answer: no AI 3D this session. Check it's running on the PC, then reconnect.", 8.0)
 	_meteor_bypass = false
 
 	# Meteor's host plans the session's screens before launch. Ask which frame
@@ -301,7 +301,7 @@ func _compute_capture_outputs() -> String:
 		labels.append(m.label)
 	return ",".join(labels)
 
-# Nightfall Meteor's port map when the current launch goes through it (see
+# Nightfall Frame Meteor's port map when the current launch goes through it (see
 # MeteorClient), else {}.
 var _meteor: Dictionary = {}
 # Set after a launch through Meteor fails, so the retry goes straight to Sunshine.
@@ -327,14 +327,14 @@ func meteor_mic_info() -> Dictionary:
 func meteor_address() -> String:
 	# Only while this stream has Meteor's answer in hand: the address stays
 	# from the last Meteor found, and a stream started while Meteor wasn't
-	# running was described as passing through it (7y log, 23:30).
+	# running would be described as passing through it.
 	return _meteor_address if not _meteor.is_empty() else ""
 
-## Whether the current stream passes through Nightfall Meteor.
+## Whether the current stream passes through Nightfall Frame Meteor.
 func through_meteor() -> bool:
 	return not meteor_address().is_empty()
 
-## Whether that Meteor says, where the Stream Link choice is read every couple
+## Whether that Meteor says, where the Stream Connection choice is read every couple
 ## of seconds, if it is offering depth at that moment ("depth-live").
 func meteor_offers_depth_live() -> bool:
 	var fixes = _meteor.get("fixes", [])
@@ -374,7 +374,7 @@ func meteor_speaks_plain_second_link() -> bool:
 	return not _meteor_address.is_empty() and speaks_plain_second_link(_meteor)
 
 ## The same, for a Meteor's answer and the address it was found at. Two kinds
-## of Meteor do: this port's, which says so ("second-link", 0.9.0-sf3), and
+## of Meteor do: this port's, which says so ("second-link"), and
 ## the original's from 0.9.1, which has the same thing under the name
 ## multipath and no list to say it in.
 static func offers_second_link(meteor: Dictionary, address: String) -> bool:
@@ -402,7 +402,7 @@ func meteor_offers_second_link_only() -> bool:
 	var fixes = _meteor.get("fixes", [])
 	return meteor_offers_second_link() and "second-link-only" in fixes
 
-## Whether it also keeps the Stream Link choice in step with its own menu.
+## Whether it also keeps the Stream Connection choice in step with its own menu.
 func meteor_offers_link_sync() -> bool:
 	var fixes = _meteor.get("fixes", [])
 	return meteor_offers_second_link() and "link-sync" in fixes
@@ -436,16 +436,16 @@ func probe_meteor_at(address: String) -> Dictionary:
 		return {}
 	return await MeteorClient.probe(main, address, _meteor_host_https_port)
 
-## The Stream Link choice as this stream's Meteor has it (MeteorClient.link_pick).
-func meteor_link_pick() -> Dictionary:
+## The Stream Connection choice as this stream's Meteor has it (MeteorClient.link_pick).
+func meteor_link_pick(query := "") -> Dictionary:
 	if _meteor_host_https_port <= 0 or meteor_address().is_empty():
 		return {}
-	var pick: Dictionary = await MeteorClient.link_pick(main, meteor_address(), _meteor_host_https_port)
+	var pick: Dictionary = await MeteorClient.link_pick(main, meteor_address(), _meteor_host_https_port, query)
 	note_pc_muted(pick)
 	return pick
 
 ## Steam Frame: whether this stream's Meteor presses media keys on the PC
-## when asked ("media-keys", Meteor 0.9.0-sf13 on Windows). The keyboard only
+## when asked ("media-keys", this port's Meteor on Windows). The keyboard only
 ## offers its Media panel when it does: sent down the stream, those keys
 ## arrive in Windows as letters.
 static func offers_media_keys(meteor: Dictionary, address: String) -> bool:
@@ -463,9 +463,47 @@ func press_media_key(key: String) -> bool:
 	note_pc_muted(answer)
 	return not answer.is_empty()
 
-## Whether the PC's sound is muted, as Meteor last said (0.9.0-sf14: with
-## each media key it presses, and every couple of seconds where the Stream
-## Link choice is read): PC_MUTED_UNKNOWN until it has, and whenever this
+## Tells this stream's Meteor the microphone session's key (MeteorClient
+## .register_mic_session). True when it took it.
+func register_meteor_mic(session_hex: String) -> bool:
+	if _meteor_host_https_port <= 0 or meteor_address().is_empty():
+		return false
+	return await MeteorClient.register_mic_session(main, meteor_address(), _meteor_host_https_port, session_hex)
+
+## Steam Frame: whether this stream's Meteor says which cursor the PC shows
+## ("cursor-shape", this port's Meteor on Windows), for PcCursorWatch.
+static func tells_cursor_shape(meteor: Dictionary, address: String) -> bool:
+	var fixes = meteor.get("fixes", [])
+	return not address.is_empty() and fixes is Array and "cursor-shape" in fixes
+
+func meteor_tells_cursor_shape() -> bool:
+	return tells_cursor_shape(_meteor, meteor_address())
+
+## The PC's cursor once it is no longer `seen` (MeteorClient.cursor_shape);
+## "" without an answer.
+func meteor_cursor_shape(seen: String) -> String:
+	if _meteor_host_https_port <= 0 or not meteor_tells_cursor_shape():
+		return ""
+	return await MeteorClient.cursor_shape(main, meteor_address(), _meteor_host_https_port, seen)
+
+## Whether this stream's Meteor says when the PC's own mouse moves
+## ("mouse-moves"), for PcMouseWatch.
+static func tells_mouse(meteor: Dictionary, address: String) -> bool:
+	var fixes = meteor.get("fixes", [])
+	return not address.is_empty() and fixes is Array and "mouse-moves" in fixes
+
+func meteor_tells_mouse() -> bool:
+	return _meteor_host_https_port > 0 and tells_mouse(_meteor, meteor_address())
+
+## MeteorClient.mouse_moves for this stream's Meteor.
+func meteor_mouse_moves(seen: bool) -> int:
+	if not meteor_tells_mouse():
+		return -1
+	return await MeteorClient.mouse_moves(main, meteor_address(), _meteor_host_https_port, seen)
+
+## Whether the PC's sound is muted, as Meteor last said (with each media key
+## it presses, and every couple of seconds where the Stream Connection choice
+## is read): PC_MUTED_UNKNOWN until it has, and whenever this
 ## stream's Meteor can't press media keys.
 const PC_MUTED_UNKNOWN := -1
 var _pc_muted := PC_MUTED_UNKNOWN
@@ -577,7 +615,7 @@ func _probe_meteor(host_id: int) -> Dictionary:
 			_meteor_host_https_port = int(host.get("https_port", 47984))
 			main.welcome_screen.get_xr_control().set_discovered_host(_meteor_address, info)
 			var ports: Dictionary = info["ports"]
-			main._log("[METEOR] Found Nightfall Meteor %s on %s; streaming through it (https %d, rtsp %d, video %d)" % [
+			main._log("[METEOR] Found Nightfall Frame Meteor %s on %s; streaming through it (https %d, rtsp %d, video %d)" % [
 				info.get("version", "?"), address, int(ports.get("https", 0)), int(ports.get("rtsp", 0)), int(ports.get("video", 0))])
 			var depth := MeteorClient.depth_info(info)
 			if not depth.is_empty():
@@ -602,14 +640,12 @@ func _retry_with_fresh_app_id() -> void:
 	main._log("[STREAM] The host doesn't know app %d (%s); refreshing its app list" % [_current_app_id, name])
 	_b().get_app_list(host_id, func(success: bool) -> void:
 		var apps: Array = _b().get_apps(host_id) if success else []
-		var fresh := -1
-		for app in apps:
-			if String(app.get("name", "")) == name:
-				fresh = int(app.get("id", -1))
+		var fresh := WelcomeScreen.untried_app_id(apps, name, _refused_app_ids)
 		if fresh < 0:
+			_refused_app_ids.clear() # the next start may try them all again
 			main._log("[STREAM] %s isn't in the host's app list any more" % name)
 			main.restore_after_failed_connect("Launch failed: Cannot find requested application")
-			main._ui_status_label.text = "Launch failed: %s isn't on the host any more" % name
+			main._ui_status_label.text = Localization.t("Launch failed: %s isn't on the host any more") % name
 			return
 		main._log("[STREAM] %s is now app %d; launching again" % [name, fresh])
 		main._available_apps = WelcomeScreen.order_apps(apps)
@@ -675,7 +711,7 @@ func relaunch_for_reconnect():
 
 # Set once a launch has retried with a refreshed app list (see
 # _retry_with_fresh_app_id()); cleared when a launch succeeds.
-var _app_id_refreshed := false
+var _refused_app_ids := []
 
 func _on_v2_launch_response(response: Dictionary):
 	if main.session_lifecycle.phase not in [SessionLifecycle.Phase.CONNECTING,
@@ -687,6 +723,8 @@ func _on_v2_launch_response(response: Dictionary):
 	if response.get("status", "") != "success":
 		var msg = response.get("message", "unknown")
 		main._log("[STREAM] Launch failed: %s" % msg)
+		if main.get("device_is_steam_frame") == true:
+			_log_path_to_host(_current_host_id)
 		# A host that only lets this client view can't be fixed by retrying.
 		var permission := int(response.get("host_permission", -1))
 		if HostPermissions.blocks_launch(permission):
@@ -698,8 +736,8 @@ func _on_v2_launch_response(response: Dictionary):
 		# The host no longer knows this app ID: its app list changed (a
 		# restart can renumber apps), or the welcome screen fell back to its
 		# placeholder Desktop when the list came back empty.
-		if str(msg).contains("requested application") and not _app_id_refreshed:
-			_app_id_refreshed = true
+		if str(msg).contains("requested application") and not _current_app_id in _refused_app_ids:
+			_refused_app_ids.append(_current_app_id)
 			_retry_with_fresh_app_id()
 			return
 		# An endpoint may now serve a fresh Meteor host with a different
@@ -741,11 +779,11 @@ func _on_v2_launch_response(response: Dictionary):
 		# A missing session URL can mean capture/startup failed after TLS
 		# authentication succeeded. It is not evidence of an invalid pairing.
 		# Keep the saved host and let explicit pairing handle authentication.
-		main._ui_status_label.text = "Launch failed: " + str(msg)
-		main.welcome_screen.show_notice("Launch failed: " + str(msg))
+		main._ui_status_label.text = Localization.t("Launch failed: %s") % str(msg)
+		main.welcome_screen.show_notice(Localization.t("Launch failed: %s") % str(msg))
 		return
 
-	_app_id_refreshed = false
+	_refused_app_ids.clear()
 	# Streaming works, but the host may drop mouse, keyboard or controller
 	# input. Say so on the menu's status line and on the welcome screen.
 	var input_missing := HostPermissions.missing(int(response.get("host_permission", -1)))
@@ -906,6 +944,7 @@ func _on_v2_launch_response(response: Dictionary):
 		main.restore_after_failed_connect("Host address missing from launch response")
 		return
 	stream_host_address = ip
+	_b().set_scan_guard_wanted(not main.scans_left_alone())
 	_b().start_stream_v2(ip, server_info, stream_config, false)
 	main._log("[STREAM] start_stream called (%dx%d@%d %.1fMbps)" % [w, h, fps, float(br) / 1000.0])
 
@@ -1008,11 +1047,11 @@ func resize_stream_viewport(w: int, h: int, update_geometry: bool = true):
 		for s in main.screens:
 			if main.screen_sources.is_browser_screen(s): continue
 			s.comp_base_size = stream_size
-			var comp_size = stream_size
+			var comp_size = s.comp_render_size()
 			if main.settings.bezel_enabled and main.comp.in_use:
 				comp_size += Vector2i(16, 16)
 			if main.device_is_steam_frame:
-				comp_size = s.comp_base_size + Vector2i(16, 16)
+				comp_size = s.comp_render_size() + Vector2i(16, 16)
 			if s.comp_viewport and s.comp_viewport.size != comp_size:
 				s.comp_viewport.size = comp_size
 			if s.comp_viewport_left and s.comp_viewport_left.size != comp_size:
@@ -1068,15 +1107,13 @@ const CONNECT_GUARD_MSEC := 10000
 
 ## Whether a launch has started and not yet led anywhere, so that another one
 ## must not be started beside it. Connect pressed while Quick Start is
-## connecting sent two launches to the PC a moment apart; its host refused the
-## second ("Another stream operation is still running") and that failure took
-## the first down too (logs of 2026-11-17, 18:12 and 18:34).
+## connecting would send two launches to the PC a moment apart; the host
+## refuses the second ("Another stream operation is still running") and that
+## failure takes the first down too.
 ##
 ## Asked by the welcome screen BEFORE it arms its timeout, because arming puts
-## the session into "connecting" by itself. 8c to 8e asked inside
-## on_pair_pressed(), after that: every press of Connect looked like a second
-## one, was left alone, and timed out ten seconds later (log of 2026-11-17
-## 19:48, eight times in a row). And only for CONNECT_GUARD_MSEC, so a launch
+## the session into "connecting" by itself: asked after that, every press of
+## Connect would look like a second one. And only for CONNECT_GUARD_MSEC, so a launch
 ## that never answers can't keep Connect shut.
 static func launch_in_flight(phase: int, launch_started_msec: int, now_msec: int) -> bool:
 	return phase == SessionLifecycle.Phase.CONNECTING and launch_started_msec > 0 \
@@ -1122,7 +1159,7 @@ func on_pair_pressed():
 		# once actually connecting, and gets cached per-host for next time.
 		await start_stream(paired_host_id, main._selected_app_id)
 	else:
-		main._ui_status_label.text = "Pairing with " + ip + "..."
+		main._ui_status_label.text = Localization.t("Pairing with %s...") % ip
 		main.welcome_screen.set_server_message("Pairing with %s... a PIN appears here once the PC asks for it." % ip)
 		main._log("[PAIR] Starting pair with %s:%d..." % [ip, pair_port])
 		# Steam Frame fix: the 10 s connect timeout must not cut off pairing
@@ -1131,7 +1168,7 @@ func on_pair_pressed():
 		var pin = _b().start_pair(ip, pair_port)
 		main._log("[PAIR] start_pair completed (result type=%s)" % str(typeof(pin)))
 		if str(pin) == "" or str(pin) == "0":
-			main._ui_status_label.text = "Failed to connect to " + ip
+			main._ui_status_label.text = Localization.t("Failed to connect to %s") % ip
 			main._log("[PAIR] FAILED - no pin returned")
 			main.welcome_screen.show_welcome_screen("server")
 			return
@@ -1399,6 +1436,11 @@ func update_stats():
 	var hw = _b().get_decode_mode()
 	var ip = main.get_node("%IPInput").text
 	var ip_display = ip if not ip.is_empty() else "?"
+	if main.device_is_steam_frame:
+		# Steam Frame: the PC's name, not its address, in the menu's
+		# status line (the address is on the Connection page, on request).
+		var pc := FrameConnectionPanel.host_name(main)
+		ip_display = pc if not pc.is_empty() else "PC"
 	var dropped = _b().get_frames_dropped()
 	var network_latency_ms = _b().get_network_latency_ms()
 	var bitrate_mbps = bitrate / 1000.0
@@ -1441,3 +1483,37 @@ func _depth_status_text() -> String:
 			return " \u2022 H-AI3D:" + str(snapped(inf_ms, 0.1)) \
 				+ "ms/" + str(snapped(inf_hz, 0.1)) + "Hz"
 	return ""
+
+
+## After a failed launch, which path the headset would take to the
+## PC: the interface its route uses, the neighbour (ARP) state and one ping.
+## Addresses are left out.
+func _log_path_to_host(host_id: int) -> void:
+	var cm = _b().get_computer_manager()
+	var address := ""
+	for host in _b().get_hosts():
+		if host.get("id") == host_id:
+			address = cm.get_host_address(host) if cm else host.get("localaddress", "")
+	if address.is_empty() or not address.is_valid_ip_address():
+		main._log("[NET-PATH] no address for the PC")
+		return
+	WorkerThreadPool.add_task(StreamManager._path_to_host.bind(address, Callable(main, "_log")))
+
+## On a worker thread. Static, not a lambda: the pool keeps a task nobody waits
+## for until Nightfall's very end, and a lambda would keep this object with it,
+## to be freed after the script engine: a crash while closing.
+static func _path_to_host(address: String, say: Callable) -> void:
+	var env := ["-u", "LD_LIBRARY_PATH", "-u", "LD_PRELOAD", "timeout", "2"]
+	var out := []
+	OS.execute("/usr/bin/env", env + ["ip", "-o", "route", "get", address], out)
+	var route := str(out[0]) if out.size() > 0 else ""
+	var dev := "?"
+	var m := RegEx.create_from_string("\\bdev (\\S+)").search(route)
+	if m: dev = m.get_string(1)
+	var via := "through the router" if route.contains(" via ") else "direct"
+	out = []
+	OS.execute("/usr/bin/env", env + ["ip", "neigh", "show", address], out)
+	var neigh := str(out[0]).strip_edges() if out.size() > 0 else ""
+	var state := neigh.get_slice(" ", neigh.get_slice_count(" ") - 1) if not neigh.is_empty() else "none"
+	var ping := OS.execute("/usr/bin/env", env + ["ping", "-c", "1", "-W", "1", address], [])
+	say.call_deferred("[NET-PATH] route to the PC: %s (%s); neighbour state %s; ping %s" % [dev, via, state, "answered" if ping == 0 else "no answer"])

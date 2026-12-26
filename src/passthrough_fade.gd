@@ -91,11 +91,9 @@ func _setup_equirect(scene_root: Node, xr_origin: Node3D) -> bool:
 ## untouched because they are drawn over the background as always.
 ##
 ## Stock Godot drops the background's opacity, so on an engine without the
-## patch there is no fade on the Frame. Builds 5d to 6k drew one instead: a
-## far dark quad layer behind a flat screen, and a dithered dark shell in the
-## scene for curved screens (SteamVR draws every quad layer in front of the
-## scene, and the Mobile renderer's 3D buffer has only 2 bits of alpha). Both
-## went in 6m; they are in the history before it.
+## patch there is no fade on the Frame. Drawing a fade instead works poorly:
+## SteamVR draws every quad layer in front of the scene, and the Mobile
+## renderer's 3D buffer has only 2 bits of alpha.
 var _environment: Environment = null
 
 func setup_background(environment: Environment) -> bool:

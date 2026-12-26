@@ -47,6 +47,12 @@ static func title(host: Dictionary) -> String:
 	var pc := pc_name(host)
 	return pc if not pc.is_empty() else shown_address(host)
 
+## The same without the address: "" for a PC known only by its address.
+## For places where an address must not show (the Connection page).
+static func name_only(host: Dictionary) -> String:
+	var own := str(host.get("name", ""))
+	return own if not own.is_empty() else pc_name(host)
+
 const SEPARATOR := "  ·  "
 
 ## What identifies the PC whatever the user calls it: its own name and its

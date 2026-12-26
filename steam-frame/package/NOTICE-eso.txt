@@ -1,0 +1,18 @@
+The Milky Way's glow in the Artemis backgrounds
+
+The glow of the Milky Way in those backgrounds is from a photograph of the
+whole night sky by ESO, "The Milky Way panorama" (eso0932a):
+
+    Credit: ESO/S. Brunier
+    https://www.eso.org/public/images/eso0932a/
+
+It is used under the Creative Commons Attribution 4.0 International
+licence: https://creativecommons.org/licenses/by/4.0/
+
+Changes made: the photograph was turned to show the sky as it stands over
+spots on the Moon, the faint glow of the Earth's air was taken out and
+the brightness lowered, and the photograph's own stars and planets were
+taken out. The stars you see are drawn from star catalogues instead (see
+NOTICE-stars.txt). It sits above a drawn scene of the Moon.
+
+ESO does not endorse this software.

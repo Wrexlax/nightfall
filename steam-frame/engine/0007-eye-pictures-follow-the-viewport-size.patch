@@ -1,0 +1,22 @@
+--- a/modules/openxr/openxr_api.cpp
++++ b/modules/openxr/openxr_api.cpp
+@@ -2590,6 +2590,19 @@
+ 	}
+ 
+ 	Size2i swapchain_size = get_recommended_target_size();
++
++	// Nightfall (0007): make the eye pictures the size this frame's viewport
++	// draws at. A new render target size multiplier reaches this thread at
++	// once, but the XR viewport takes its new size from it a frame later (it
++	// polls in its internal process, which may already have run), so for one
++	// frame the new swapchain and the viewport's own buffers differed in size:
++	// "All textures in a framebuffer should be the same size", then a run of
++	// pipeline errors, and a flash.
++	Size2i viewport_size = RSG::texture_storage->render_target_get_size(p_render_target);
++	if (viewport_size.width > 0 && viewport_size.height > 0) {
++		swapchain_size = viewport_size;
++	}
++
+ 	bool should_recreate_swapchain = (swapchain_size != render_state.main_swapchain_size);
+ 
+ 	OpenXRFBFoveationExtension *fov_ext = OpenXRFBFoveationExtension::get_singleton();

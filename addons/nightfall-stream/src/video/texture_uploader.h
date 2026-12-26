@@ -14,6 +14,8 @@
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <atomic>
+#include "smooth_video_queue.h"
+#include <godot_cpp/variant/dictionary.hpp>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -30,6 +32,15 @@ extern "C" {
 #include <libavutil/pixdesc.h>
 #include <libavutil/frame.h>
 }
+
+// Smooth Video's queue keeps its pictures in the arrays the uploader hands
+// to RenderingDevice::texture_update.
+template <>
+struct SmoothVideoBuffers<godot::PackedByteArray> {
+    static void resize(godot::PackedByteArray &b, size_t n) { b.resize(int64_t(n)); }
+    static uint8_t *data(godot::PackedByteArray &b) { return b.ptrw(); }
+    static size_t size(const godot::PackedByteArray &b) { return size_t(b.size()); }
+};
 
 namespace godot {
 
@@ -123,6 +134,13 @@ public:
     void teardown_pyrowave_gpu_output();
 #endif
 
+    // Steam Frame: Smooth Video (smooth_video_queue.h). The decoder's
+    // pictures wait and are uploaded once a headset frame by smooth_tick().
+    void set_smooth_video(bool on, int delay_us);
+    void set_next_frame_pc_time(int64_t pc_us);
+    void smooth_tick();
+    Dictionary take_smooth_stats();
+
 protected:
     static void _bind_methods();
 
@@ -171,6 +189,12 @@ private:
     bool is_nv12 = false;
     std::atomic<bool> pending_gpu_update{false};
     std::atomic<bool> new_frame_available_{false};
+    SmoothVideoQueue<PackedByteArray> smooth_queue_;
+    SmoothVideoQueue<PackedByteArray>::Frame smooth_frame_;
+    std::atomic<bool> smooth_on_{false};
+    std::atomic<int> smooth_delay_us_{11111};
+    std::atomic<int64_t> next_frame_pc_us_{0};
+    void _render_thread_smooth_tick();
     std::atomic<int> current_color_transfer_type_{0};
     Ref<Mutex> texture_mutex;
 

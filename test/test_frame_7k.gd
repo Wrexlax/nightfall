@@ -51,13 +51,31 @@ func _build_7z() -> void:
 	assert(FrameNetworkWatch.station_details(FRAME_STATION_DUMP.replace("\tavg ack signal:\t-52 dBm\n", ""))["dbm"] == -53)
 	assert("signal not reported" in FrameNetworkWatch.describe_stations(
 		FrameNetworkWatch.station_details("Station 02:00:00:00:00:03 (on wlanap)\n\tsignal:  \t0 dBm\n"), {}))
+	# The nodes of the network in use, from nmcli's terse list.
+	var listed := "*:02\\:00\\:00\\:00\\:00\\:01:Home\\:Net:5240 MHz:45\n" \
+		+ " :02\\:00\\:00\\:00\\:00\\:02:Home\\:Net:5240 MHz:92\n" \
+		+ " :02\\:00\\:00\\:00\\:00\\:03:Home\\:Net:2437 MHz:99\n" \
+		+ " :02\\:00\\:00\\:00\\:00\\:04:Next Door:5180 MHz:100\n"
+	var nodes := FrameNetworkWatch.wifi_nodes(listed)
+	assert(nodes.size() == 3 and nodes[0]["in_use"] and nodes[0]["ssid"] == "Home:Net" and nodes[0]["bssid"] == "02:00:00:00:00:01" and nodes[0]["mhz"] == 5240 and nodes[0]["signal"] == 45, str(nodes))
+	assert(load("res://main.gd").GUARD_MOVE_MARGIN == roundi(8.0 * 100.0 / 60.0), "8 dB")
+	var pick := FrameNetworkWatch.stronger_node(nodes, 13)
+	assert(pick.get("bssid", "") == "02:00:00:00:00:02", str(pick))
+	assert(FrameNetworkWatch.stronger_node(nodes, 50).is_empty())
+	# Longer waits after scans that found nothing better.
+	assert([0, 1, 2, 3, 9].map(func(n): return FrameNetworkWatch.rescan_wait(n)) == [20, 60, 180, 300, 300])
+	assert(FrameConnection.NODE_LEVELS == [-67, -60, -55, -200, -200] and FrameConnection.NODE_LABELS.size() == 5)
+	var said := FrameNetworkWatch.describe_nodes(nodes)
+	assert(said == "scan found 3 nodes of this network (signal on NetworkManager's 0-100 scale): this one 45 at 5240 MHz; others 92 at 5240 MHz, 99 at 2437 MHz", said)
+	assert(not said.contains("02:00") and not said.contains("Home"))
+	assert(FrameNetworkWatch.wifi_nodes(listed.replace("*:", " :")).is_empty())
 	# "Head lock" as it was heard after 7y, and "disabled" for "disable".
 	for heard in ["A Dlock.", "At lock.", "Dlock", "a d lock"]:
 		assert(VoiceCommands.match_command(heard, false).get("id", "") == "headlock_toggle", heard)
 	assert(VoiceCommands.match_command("Disabled headlock.", false).get("id", "") == "headlock_off")
 	assert(VoiceCommands.match_command("Enabled passthrough", false).get("id", "") == "passthrough_on")
 	assert(VoiceCommands.match_command("I looked at lock screens all day", false).is_empty())
-	# Stream Link in a stream that isn't going through Meteor: the tooltip and the notice say so.
+	# Stream Connection in a stream that isn't going through Meteor: the tooltip and the notice say so.
 	for mode in 3:
 		assert(FrameSecondLink.tip(mode, false, false) == FrameSecondLink.MODE_TIPS[mode])
 		assert(FrameSecondLink.tip(mode, true, true) == FrameSecondLink.MODE_TIPS[mode])
@@ -66,11 +84,11 @@ func _build_7z() -> void:
 	assert(tip_lines.size() == 2 and tip_lines[0].length() <= 98 and tip_lines[1].length() <= 98)
 	assert(FrameSecondLink.unavailable_note(false, false, false, false, 0) == "")
 	assert("isn't going through Meteor" in FrameSecondLink.unavailable_note(true, false, false, false, 0))
-	assert("newer Nightfall Meteor" in FrameSecondLink.unavailable_note(true, true, false, false, 0))
+	assert("newer Nightfall Frame Meteor" in FrameSecondLink.unavailable_note(true, true, false, false, 0))
 	assert("adapter isn't answering" in FrameSecondLink.unavailable_note(true, true, true, false, FrameSecondLink.MODE_BOTH))
 	assert(FrameSecondLink.unavailable_note(true, true, true, false, FrameSecondLink.MODE_FIRST_ONLY) == "")
 	assert(FrameSecondLink.unavailable_note(true, true, true, true, FrameSecondLink.MODE_SECOND_ONLY) == "")
-	# Meteor's word on its depth offer, read with the Stream Link choice.
+	# Meteor's word on its depth offer, read with the Stream Connection choice.
 	assert(MeteorClient.parse_link_pick('{"service":"nightfall-meteor","link":{"choice":0,"rev":3},"depth":false}') == {"choice": 0, "rev": 3, "depth": false})
 	assert(MeteorClient.parse_link_pick('{"service":"nightfall-meteor","link":{"choice":0,"rev":3},"depth":true}')["depth"] == true)
 	assert(not MeteorClient.parse_link_pick('{"service":"nightfall-meteor","link":{"choice":0,"rev":3},"depth":"yes"}').has("depth"))
@@ -167,17 +185,21 @@ func _remembered() -> void:
 # 7q: Quality's tooltip is the one for the choice showing.
 func _quality_tips() -> void:
 	var seen := {}
-	for choice in SettingsController.FRAME_DEPTH_LABELS + ["Meteor", "Needs Meteor"]:
+	var choices: Array[String] = []
+	for label in SettingsController.FRAME_DEPTH_LABELS:   # A label for each size, shared by the chips
+		if not choices.has(label):
+			choices.append(label)
+	for choice in choices + ["Meteor", "Needs Meteor"]:
 		var tip := UIController.frame_depth_quality_tip(choice)
 		assert(UIController.FRAME_DEPTH_QUALITY_TIPS.has(choice))
-		assert(not seen.has(tip))   # each its own
 		seen[tip] = true
 		var lines := tip.split("\n")
 		assert(lines.size() <= 2)
 		for line in lines:
 			assert(line.length() <= 100)
+	assert(seen.size() == 3)   # one for every size, one for Meteor, one for a build that needs it
 	# A label nobody wrote a tooltip for still gets a true sentence.
-	assert(UIController.frame_depth_quality_tip("something new").contains("Nightfall Meteor"))
+	assert(UIController.frame_depth_quality_tip("something new").contains("Nightfall Frame Meteor"))
 
 # 7r: Cursor Steady's Max, and the order the button goes through.
 func _steady_max() -> void:

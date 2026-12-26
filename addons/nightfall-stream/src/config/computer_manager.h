@@ -50,6 +50,9 @@ private:
     String pair_hostname;
     PackedByteArray client_secret_random;
     PackedByteArray server_challenge;
+    // The first 32 bytes of the host's challenge response: a hash that
+    // proves the host knew the PIN (checked once its secret arrives).
+    PackedByteArray server_response_hash;
     PackedByteArray server_secret;
     PackedByteArray client_pairing_secret;
     bool is_requesting = false;
@@ -106,6 +109,7 @@ private:
     void _fetch_session_status(Dictionary response, Callable callback, String ip, int port);
     void _on_session_status_completed(int code, PackedByteArray body, Dictionary headers, String error, Dictionary response, Callable callback);
     void _on_set_cursor_visible_completed(int code, PackedByteArray body, Dictionary headers, String error, Callable callback);
+    void _on_clipboard_completed(int code, PackedByteArray body, Dictionary headers, String error, Callable callback);
     void _on_prelaunch_manifest_completed(int code, PackedByteArray body, Dictionary headers, String error, Callable callback);
 
     String _extract_xml_value(const String &xml, const String &tag);
@@ -139,6 +143,7 @@ public:
     void cancel_host_stream(int host_id, String ip, int port);
     void stop_stream_at(String ip, int port, Callable callback);
     void set_cursor_visible(int host_id, bool visible, Callable callback);
+    void request_clipboard(int host_id, bool write, String text, Callable callback);
 };
 
 } // namespace godot

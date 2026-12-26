@@ -3,18 +3,36 @@ Nightfall for Steam Frame - where it keeps its files
 Everything is inside your home folder on the headset (~ below; on the Frame
 that is /home/steamos). Nothing is installed system-wide.
 
+To get to these places without typing the paths, open the "Folders" folder
+beside this file in the file manager: it has a shortcut to each of them
+(Speech models, Settings and pairings, Logs to share, Logs, Depth models).
+
 THE APP
   ~/Games/NightfallFrame/
       The program, its launcher (nightfall.sh), the installer and
-      uninstaller, the licences and this file. About 180 MB.
+      uninstaller, the licences and this file. About 250 MB, including
+      the depth models.
   ~/Games/NightfallFrame/depth_models/
-      The three depth models for AI 3D made on the headset itself (41 MB
-      together). They come with the package; nothing is downloaded.
+      The depth models for AI 3D made on the headset itself (about 74 MB
+      together). They come with the package; nothing is downloaded. Ones
+      you don't use can be deleted (see AI 3D in README.txt); an update
+      puts them back.
   ~/Games/NightfallFrame/logs/
       One log per launch (the newest 10 are kept). See LOGS below.
-  Steam library: "Nightfall (Steam Frame)", under Non-Steam games
+  ~/Games/NightfallFrame/overlay/
+      The small helper that puts Nightfall's icon in SteamVR's dashboard bar
+      (if you said yes to it when installing), with Valve's OpenVR library.
+      It registers itself with SteamVR (~/.config/openvr keeps that) and
+      writes logs/dashboard-icon.log. icon-service.sh keeps it running while
+      SteamVR runs, as a user service (~/.config/systemd/user/
+      nightfall-dashboard-icon-watch.service). The file "dashboard-icon" in
+      the app's folder holds your answer; dashboard-icon.sh changes it.
+  ~/Games/NightfallFrame/speech-models.sh
+      Adds, changes or removes the speech models (see VOICE TYPING).
+  Steam library: "Nightfall (Unofficial Port)", under Non-Steam games
       A shortcut that starts nightfall.sh. Steam keeps it and its artwork
-      in its own files.
+      in its own files. (nightfall.desktop in the app's folder is what the
+      installer hands to Steam when its debugging port is closed.)
 
 VOICE TYPING (the speech models)
   ~/.local/share/nightfall/whisper/
@@ -31,7 +49,7 @@ VOICE TYPING (the speech models)
 
 YOUR SETTINGS AND PAIRINGS
   ~/.local/share/NightfallFrame/
-      (Before build 8u: ~/.local/share/godot/app_userdata/Nightfall/, which
+      (Older builds: ~/.local/share/godot/app_userdata/Nightfall/, which
       the original Nightfall's Steam Frame build uses as well. Your settings
       were copied from there once; that folder is left as it was.)
       app_state.cfg            your settings
@@ -41,18 +59,21 @@ YOUR SETTINGS AND PAIRINGS
                                your buttons and saved profiles
       monitor_presets_custom.json
                                screen layouts you saved
-      addons/nightfall-stream/config.ini, meteor_keys.cfg
+      addons/nightfall-stream/config.ini (and clientkey.pem beside it)
                                your saved PCs and this headset's pairing
-                               keys. Treat these like a password: with
+                               key. Treat these like a password: with
                                them, another device could connect to your
                                PCs as this headset.
-      Logs and Godot's drawing cache are here too.
+      meteor_keys.cfg          the public keys of the Nightfall Frame Meteor
+                               copies this headset has seen (nothing
+                               secret)
+      Godot's drawing cache is here too.
       Delete the folder to start from scratch; each PC then has to be
       paired again.
 
 LOGS
-  Written only while Advanced Settings > Logging is On (off on a new
-  install; see README.txt). With it off, the one thing kept is
+  Written only while Advanced Settings > About > Logging is On (off on a
+  new install; see README.txt). With it off, the one thing kept is
   ~/Games/NightfallFrame/logs/last-run.txt: when the last run began, when
   it ended and its exit code.
   ~/Downloads/Nightfall-logs/
@@ -61,13 +82,16 @@ LOGS
       and pairing ids, keys, PINs and names are masked (192.168.1.50 reads
       x.x.x.50). share_log.py in the app's folder is the cleaner, and
       lists everything it masks.
-  ~/Games/NightfallFrame/logs/  and  ~/.local/share/NightfallFrame/logs/
+  ~/Games/NightfallFrame/logs/
       The untouched logs, for finding faults on this headset. They hold
       your PC's address on your home network and the ids the headset and
       PC use with each other. Nothing in them reaches anyone unless you
       send the file yourself.
   ~/Games/nightfall-install.log
       What the installer did the last time it ran.
+  ~/.cache/nightfall-installer/
+      A copy of the desktop's KDE settings the installer's windows use
+      (with the icons on their buttons left off). Nothing else.
 
 OUTSIDE NIGHTFALL'S OWN FOLDERS
   SteamVR's settings (~/.config/openvr/config/steamvr.vrsettings)
@@ -75,8 +99,19 @@ OUTSIDE NIGHTFALL'S OWN FOLDERS
       refresh rate, motion smoothing off). You can change them in
       SteamVR's per-application video settings. They stay after an
       uninstall and do nothing without the app.
+      If you said yes when it asked, the installer also turned off "Pause
+      VR when headset is idle", which is for all of SteamVR. With it on, the
+      picture goes black whenever the headset's sensor thinks you've taken
+      it off, even for a split second. It stays off after an uninstall;
+      SteamVR's settings, under Startup / Shutdown, turn it back on.
       Nightfall's own FPS setting changes one of them while it runs: the
       refresh rate, so the headset's display matches the stream.
+
+  /etc/sudoers.d/zz-nightfall-wifi-power (only if you gave the permission)
+      Only on a headset where sudo has a password, and only if you allowed
+      it: lets Nightfall switch Wi-Fi power saving off and on without the
+      password. wifi-power-permission.sh in Nightfall's folder removes it;
+      the uninstaller offers to.
 
 REMOVING NIGHTFALL
   uninstall.sh removes the app, its Steam library entry and its logs. It
@@ -89,5 +124,5 @@ ON YOUR PC
   Nothing from this package. Each PC you paired with lists this headset
   among its paired devices (in Sunshine, Apollo or Vibepollo's web page:
   PIN / Clients); remove it there if you want the PC to forget it.
-  Nightfall Meteor, if you use it, is a separate program with its own
+  Nightfall Frame Meteor, if you use it, is a separate program with its own
   uninstaller on the PC.

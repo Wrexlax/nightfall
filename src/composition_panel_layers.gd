@@ -9,6 +9,9 @@ enum KeyboardMaterialAction {
 
 var ui_layer: Node3D = null
 var keyboard_layer: Node3D = null
+## Steam Frame: hiding these layers keeps their swapchains (engine patch 0005,
+## FrameEngine.HIDDEN_LAYERS_KEEP_SWAPCHAIN), so opening the menu or keyboard
+## makes nothing new for SteamVR.
 const UI_VISUAL_OFFSET := Vector3(0, 0.051, 0)
 const UI_SORT_ORDER := 1000
 const KEYBOARD_SORT_ORDER := 999

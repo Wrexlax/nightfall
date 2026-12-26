@@ -5,11 +5,10 @@ extends RefCounted
 ## headset taken off, or another app in front). OpenXR calls that session
 ## state SYNCHRONIZED: the app keeps running and nothing it draws is shown.
 ##
-## Found in a log of 2026-11-17, the first with the headset left lying while
-## Nightfall ran: 763,949 lines of
+## Without this, a headset left lying while Nightfall runs fills the log with
 ##   ERROR: Condition "image_acquired" is true. Returning: true
 ##      at: acquire (modules/openxr/openxr_api.cpp:186)
-## about 1,000 a second, 89 MB in 23 minutes. In that state the engine still
+## about 1,000 times a second. In that state the engine still
 ## takes the next picture of every composition layer each frame, and hands
 ## none back, because handing back is part of composing a frame that is to be
 ## shown. Every later take fails with that error.
@@ -25,10 +24,9 @@ extends RefCounted
 ## again, and the once-a-second readings are held back in between.
 ##
 ## A stretch shorter than ANNOUNCE_MSEC gets one short line instead of the
-## pair. The first day's logs had such blips, VISIBLE to SYNCHRONIZED and
-## back inside a second, five in ten minutes; the displays were seen to go
-## dark for an instant about as often, on SteamOS's desktop too, so they come
-## from the headset and not from Nightfall. The line is kept because it is
+## pair. Such blips (VISIBLE to SYNCHRONIZED and back inside a second) come
+## from the headset, not from Nightfall: its displays go dark for an instant,
+## on SteamOS's desktop too. The line is kept because it is
 ## the only trace of them. The viewports are held from the first frame either
 ## way: the errors start at once.
 
@@ -40,9 +38,18 @@ const ANNOUNCE_MSEC := 1000
 
 var main: Node
 var shown := true
+## Whether Nightfall has the headset's focus (SteamVR's dashboard not
+## over it): for the log line at a refused layer picture.
+var focused := false
+## SteamVR has taken the focus away (dashboard, another app) after Nightfall had it.
+var away := false
 var held_back := 0
 var _ever_shown := false
 var _hidden_at := 0
+
+## How long Nightfall has not been shown, in ms (0 while shown).
+func hidden_for_msec() -> int:
+	return 0 if shown else Time.get_ticks_msec() - _hidden_at
 var _hidden_clock := ""
 var _announced := false
 var _viewports: Array = []
@@ -56,7 +63,36 @@ func setup(owner: Node, xr_interface) -> void:
 			["session_visible", true], ["session_focussed", true]]:
 		if xr_interface.has_signal(pair[0]):
 			xr_interface.connect(pair[0], _set_shown.bind(pair[1]))
+	# Method callables, not lambdas. A lambda that uses this object (a
+	# RefCounted) holds a reference to it from the OpenXR interface's signal,
+	# so it would live until the interface is torn down as Nightfall ends,
+	# after the scripts are gone: freeing it then aborts with "double free".
+	if xr_interface.has_signal("session_focussed"):
+		xr_interface.connect("session_focussed", _set_focused.bind(true))
+	if xr_interface.has_signal("session_visible"):
+		xr_interface.connect("session_visible", _set_focused.bind(false))
 	RenderingServer.frame_pre_draw.connect(_before_draw)
+
+func _set_focused(on: bool) -> void:
+	if on == focused:
+		return
+	focused = on
+	away = not on
+	# Another headset app or SteamVR's dashboard (the SteamOS desktop too)
+	# taking the headset's focus never moves Nightfall's window focus on the
+	# Frame (no [FOCUS] window lines), so clipboard sharing follows
+	# this OpenXR focus instead.
+	if main == null:
+		return
+	main._log("[FOCUS] headset focus %s" % ("back to Nightfall" if on else "moved to SteamVR or another app"))
+	if main.has_method("update_frame_controller_models"):
+		main.update_frame_controller_models()
+	var sharing = main.get("clipboard_sharing")
+	if sharing:
+		if on:
+			sharing.on_focus_in()
+		else:
+			sharing.on_focus_out()
 
 ## Whether a line of the app's log is held back just now.
 func holds_back(line: String) -> bool:
@@ -113,6 +149,14 @@ func _announce_if_lasting(now: int) -> void:
 		return
 	_announced = true
 	main._log("[SESSION] %s Nightfall is not being shown (the headset is off, or something else is in front): its screens stop redrawing and the once-a-second readings stop until it is shown again" % _hidden_clock)
+	# And nothing stays held down on the PC meanwhile (keys, mouse
+	# buttons, the keyboard's Shift, Ctrl and Alt, Game Controller's keys).
+	if main.get("virtual_keyboard"):
+		main.virtual_keyboard.release_for_focus_loss()
+	if main.get("controller_mapper") != null:
+		main.controller_mapper.release_for_focus_loss()
+	if main.get("input_handler"):
+		main.input_handler.release_host_inputs()
 
 # Just before a frame is drawn, after everything else has had its say about
 # the viewports for this frame.

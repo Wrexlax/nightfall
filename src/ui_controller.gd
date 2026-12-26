@@ -1,5 +1,12 @@
 class_name UIController
 extends RefCounted
+## The icons at the menu's top left (recenter, heat, signal, gear) at one
+## size: each about TOOLBAR_GLYPH px tall, centred in a 60 px wide button.
+## (The dot is a letter; this font size makes it about 24 px.)
+const TOOLBAR_GLYPH := 24.0
+const TOOLBAR_ICON := 26
+const TOOLBAR_DOT_FONT := 30
+
 const PCVRVideoSettings = preload("res://src/pcvr_stream_settings.gd")
 const PCVRTelemetry = preload("res://src/pcvr_stream_telemetry.gd")
 
@@ -27,6 +34,8 @@ var _tab_btn_picture: Button
 var _tab_btn_settings: Button
 var _settings_gear_btn: Button
 var _pcvr_link: Button
+var _connection: FrameConnectionPanel
+var _headset: FrameHeadsetPanel
 var _pcvr_refresh_elapsed := 0.0
 var _vr_library: VBoxContainer
 var _vr_library_open := false
@@ -84,6 +93,14 @@ const SETTINGS_TAB := 6
 const PCVR_PAGE := 7 # Replacement page, deliberately not an ordinary tab.
 # Steam Frame's Buttons tab. It was 7 before upstream 0.9 took 7 for PCVR_PAGE.
 const BUTTONS_TAB := 8
+# Steam Frame: the Connection page, a replacement page like Advanced Settings.
+const CONNECTION_PAGE := 9
+# Steam Frame: the Headset page (temperatures, power), opened by the thermometer.
+const HEADSET_PAGE := 10
+## The colour picker, opened from Advanced > Colors.
+const COLOR_PAGE := 11
+var _color_page: ColorPickerPage
+var _scroll_before_color := 0
 # Space under the menu's last row; the Settings page only needs to clear the
 # rounded corners, since it is already inset 24px from the sides.
 const MENU_BOTTOM_MARGIN_PX := 32
@@ -148,6 +165,27 @@ func _hide_tooltip() -> void:
 	if _tooltip_panel:
 		_tooltip_panel.visible = false
 
+const EXIT_TIP_FRAME := "Close Nightfall. Press twice: the first press asks, the second closes."
+const EXIT_CONFIRM_SEC := 3.0
+var _exit_armed := false
+
+## Exit: at once elsewhere; on the Frame the first press turns it into
+## "Exit?" for a few seconds, and only a press on that closes Nightfall.
+func _exit_pressed() -> void:
+	if not MenuSchema._IS_FRAME or _exit_armed:
+		main.exit_app()
+		return
+	_exit_armed = true
+	var btn: Button = main._ui_exit_btn
+	btn.text = "Exit?"
+	await main.get_tree().create_timer(EXIT_CONFIRM_SEC).timeout
+	_disarm_exit()
+
+func _disarm_exit() -> void:
+	_exit_armed = false
+	if main._ui_exit_btn and is_instance_valid(main._ui_exit_btn):
+		main._ui_exit_btn.text = "Exit"
+
 func _set_button_tooltip(button: Button, tooltip: String) -> Button:
 	button.set_meta(TOOLTIP_META, tooltip)
 	# Suppress Godot's separate desktop tooltip; Nightfall renders one shared
@@ -155,7 +193,7 @@ func _set_button_tooltip(button: Button, tooltip: String) -> Button:
 	button.tooltip_text = ""
 	# A button whose tooltip follows its setting (Quality on the Steam Frame)
 	# is pressed with the pointer on it: the bar showing its old tooltip is
-	# rewritten there and then, not when the pointer next comes back (7q).
+	# rewritten there and then, not when the pointer next comes back.
 	if button == _tooltip_visible_target:
 		_show_tooltip(button)
 	return button
@@ -335,12 +373,12 @@ var _ai3d_toggle_btn: Button = null
 ## all: the headset's own depth works, and nothing else would tell a new user
 ## that Meteor's is sharper and lighter. A click on it hides it for good:
 ## nobody wants that note forever.
-const METEOR_HINT := "For sharper 3D that is lighter on the headset, install Nightfall Meteor on your PC.\nUntil then the headset's own model is in use. Click this note to hide it for good."
+const METEOR_HINT := "For sharper 3D that is lighter on the headset, install Nightfall Frame Meteor on your PC.\nUntil then the headset's own model is in use. Click this note to hide it for good."
 
 static func frame_ai3d_note(headset_depth: bool, streaming: bool, ai3d_on: bool, through_meteor: bool,
 		offered: bool, declined: bool, filling_in: bool, hint: bool = false) -> String:
 	if not headset_depth:
-		return "" if offered else "AI 3D on the Steam Frame uses Nightfall Meteor on your PC.\nStart Meteor on the PC, then reconnect."
+		return "" if offered else "AI 3D on the Steam Frame uses Nightfall Frame Meteor on your PC.\nStart Meteor on the PC, then reconnect."
 	if not streaming or not ai3d_on or declined:
 		return ""
 	if through_meteor and not offered:
@@ -365,8 +403,7 @@ func refresh_ai3d_note() -> void:
 		note.text = text
 	note.visible = not text.is_empty()
 	# Only the suggestion takes clicks: a button lies over it then. A click on
-	# anything in the menu that isn't a button moves the menu (8e's note took
-	# clicks itself and never got one: a click only moved the menu).
+	# anything in the menu that isn't a button moves the menu.
 	var over = note.get_node_or_null("Ai3dNoticeHide")
 	if over:
 		over.visible = text == METEOR_HINT
@@ -413,8 +450,10 @@ func update_3d_btn_state():
 	var mode_disabled = disabled or main.settings.host.ai_3d_speed == 0 or locked
 	refresh_ai3d_note()
 	if main._ui_3d_mode_btn:
-		# 3D Mode picks the on-headset depth tier; on the Frame Meteor does it.
-		main._ui_3d_mode_btn.visible = not locked and not main.device_is_steam_frame
+		# 3D Mode (Auto, Fast, Standard): the warp's quality tier, and Fast's
+		# stream size cap at 4K. Hidden on the Frame while only Meteor made
+		# depth; it applies to the headset's own warp, so it is back.
+		main._ui_3d_mode_btn.visible = not locked
 		main._ui_3d_mode_btn.disabled = mode_disabled
 		main._ui_3d_mode_btn.modulate.a = 0.3 if mode_disabled else 1.0
 	# Model and Hz Cap are meaningless whenever AI-3D is off or Auto is
@@ -425,8 +464,11 @@ func update_3d_btn_state():
 		# The Frame has no Auto tier: Model always picks between Meteor and
 		# the headset's own models. Its text follows whichever is in force
 		# (Meteor comes and goes with the PC).
-		model_disabled = disabled or main.settings.host.ai_3d_speed == 0
+		# It has nothing to choose while the PC makes the depth.
+		model_disabled = disabled or main.settings.host.ai_3d_speed == 0 or main.settings_controller.meteor_depth_selected()
 		update_option_btn(main._ui_3d_btn, main.settings_controller.get_depth_model_label())
+		if main._ui_3d_type_btn:
+			update_option_btn(main._ui_3d_type_btn, main.settings_controller.get_depth_backend_label())
 	var hz_disabled = disabled or main.settings.host.ai_3d_speed == 0 or main.settings.host.ai_3d_speed == 1
 	# Type is NOT included above (2026-08-30) - Auto was always meant to let
 	# you pick GPU or CPU yourself (GPU as the default), not force GPU
@@ -440,6 +482,11 @@ func update_3d_btn_state():
 		# Steam Frame: on-headset depth isn't available yet (Meteor makes the
 		# depth on the PC), so the headset-only depth options are hidden.
 		main._ui_3d_type_btn.visible = not locked and not main.device_is_steam_frame
+		if main.settings_controller.frame_depth_available():
+			# On the Frame it says where the depth is made (the PC, or one of
+			# the headset's two chips).
+			main._ui_3d_type_btn.visible = true
+			type_disabled = disabled or main.settings.host.ai_3d_speed == 0
 		main._ui_3d_type_btn.disabled = type_disabled
 		main._ui_3d_type_btn.modulate.a = 0.3 if type_disabled else 1.0
 	if main._ui_3d_btn:
@@ -535,7 +582,7 @@ func on_language_pressed():
 	_cull_settings_page.call_deferred()
 
 # Hides the Settings page's buttons and labels only once they are completely
-# outside the scroll area (it doesn't clip; see _build_scroll_page()). Keeping
+# outside the scroll area (the page clips the rest; see _build_scroll_page()). Keeping
 # partially visible rows gives the page natural document-style scrolling
 # instead of making whole two-row sections pop in and out. Alpha, not
 # visibility, keeps the page's layout stable.
@@ -550,6 +597,13 @@ func _cull_outside(node: Node, view: Rect2) -> void:
 			child.modulate.a = 1.0 if view.intersects(child.get_global_rect()) else 0.0
 		elif child is Control:
 			_cull_outside(child, view)
+
+## About > Source Code: its address, for a few seconds (as upstream).
+const SOURCE_ADDRESS := "github.com/Wrexlax/nightfall"
+func on_source_pressed():
+	show_temporary_status(SOURCE_ADDRESS, 8.0)
+	if main.comp and main.comp.has_method("show_notice"):
+		main.comp.show_notice(SOURCE_ADDRESS, 8.0)
 
 # Licences opens a grid of components beneath it, built on first use; the
 # chosen component's licence shows below the grid, a page at a time.
@@ -578,7 +632,8 @@ func on_voice_commands_pressed():
 		_voice_list.queue_free()
 		_voice_list = null
 		_build_voice_list(_settings_scroll.get_child(0))
-		_voice_list.visible = not was_open
+		# The toggle below then opens or closes it as the press asks.
+		_voice_list.visible = was_open
 	if not _voice_list:
 		_build_voice_list(_settings_scroll.get_child(0))
 	_voice_list.visible = not _voice_list.visible
@@ -645,8 +700,8 @@ static func _voice_label(text: String, size: int, color: Color, width: float = 0
 
 ## The Voice Commands list is two pairs of columns side by side: a command
 ## and what it does, twice. Each cell keeps to its width and wraps; without
-## that a long line widened its whole column and pushed the right-hand one
-## off the page ("Load one of your sa", 2026-11-17). Four cells and three
+## that a long line would widen its whole column and push the right-hand one
+## off the page. Four cells and three
 ## gaps of 18 come to 1314 of the page's 1352.
 const VOICE_LIST_COMMAND_WIDTH := 270.0
 const VOICE_LIST_NOTE_WIDTH := 360.0
@@ -710,7 +765,10 @@ func _build_licences(content: Control) -> void:
 	_licences.add_child(gap)
 	var grid := GridContainer.new()
 	grid.name = "LicenceGrid"
-	grid.columns = 4
+	# Three across: the longest names make buttons up to about 400 px, and
+	# four of those were wider than the page (the fourth column was cut off
+	# and the whole page shifted right).
+	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 8)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -847,10 +905,26 @@ func _build_language_grid(content: Control) -> void:
 ## Re-applies the current language to text composed at runtime. Plain Labels
 ## and Buttons hold their English key and translate themselves.
 func retranslate():
+	# An open Voice Commands list is made again in the new language, still open.
+	if _voice_list and _voice_list.visible and _voice_list_language != Localization.current():
+		var scroll_at := _settings_scroll.scroll_vertical
+		_voice_list.get_parent().remove_child(_voice_list)
+		_voice_list.queue_free()
+		_voice_list = null
+		_build_voice_list(_settings_scroll.get_child(0))
+		_voice_list.visible = true
+		refresh_voice_commands()
+		_settings_scroll.set_deferred("scroll_vertical", scroll_at)
+		_cull_settings_page.call_deferred()
 	var buttons := []
 	_collect_option_buttons(main.get_node("%UIRoot"), buttons)
 	for button in buttons:
 		_compose_option_text(button)
+	# Names so long in these languages that on one line they made the whole
+	# menu wider than its picture.
+	for long_name in [[main._ui_ctrl_models_btn, ["ru", "uk"]], [main._ui_ctrl_mode_btn, ["ru"]], [main._ui_3d_depth_view_btn, ["pt_BR"]]]:
+		if long_name[0]:
+			long_name[0].autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if Localization.current() in long_name[1] else TextServer.AUTOWRAP_OFF
 	update_language_btn()
 	if _tooltip_visible_target != null and is_instance_valid(_tooltip_visible_target):
 		_show_tooltip(_tooltip_visible_target)
@@ -1010,6 +1084,7 @@ func _on_apply_preset_pressed():
 func _on_save_preset_pressed():
 	main.settings_controller.save_current_as_preset()
 	update_monitor_tab()
+	_refresh_preset_row(true)
 
 func _on_remove_preset_pressed():
 	main.settings_controller.remove_selected_preset()
@@ -1020,9 +1095,19 @@ func _on_remove_preset_pressed():
 # and the staged Monitors/Virtual total can then never happen through the UI,
 # which is what lets apply_staged_monitor_config() apply a preset's positions
 # directly without needing to reconcile a mismatch at Apply time.
-func _refresh_preset_row():
+## What the cards were last built for. Opening the menu refreshes this tab,
+## and rebuilding every card (and then gathering every button in the menu for
+## the pointer) each time would cost a frame, so it is done only on a change.
+var _preset_row_key := ""
+
+func _refresh_preset_row(even_if_unchanged: bool = false):
 	if not _preset_row:
 		return
+	var key := "%d|%s|%d|%s" % [main.settings_controller.staged_total(), String(main._staged_preset_id),
+		MonitorPresets.all_presets().size(), TranslationServer.get_locale()]
+	if key == _preset_row_key and not even_if_unchanged:
+		return
+	_preset_row_key = key
 	for c in _preset_row.get_children():
 		_preset_row.remove_child(c)
 		c.queue_free()
@@ -1040,7 +1125,7 @@ func _refresh_preset_row():
 # secondaries.
 func _build_preset_card(preset: Dictionary, is_selected: bool) -> Button:
 	var card = Button.new()
-	_set_button_tooltip(card, "Select this monitor layout preset.")
+	_set_button_tooltip(card, "Choose this layout, then press Apply.")
 	card.focus_mode = Control.FOCUS_NONE
 	card.text = ""
 	card.custom_minimum_size = PRESET_CARD_SIZE
@@ -1067,9 +1152,12 @@ func _build_preset_card(preset: Dictionary, is_selected: bool) -> Button:
 	card.add_child(diagram)
 
 	var id = preset.get("id", "")
+	card.set_meta(&"preset_id", id)
 	card.button_down.connect(func():
 		main.settings_controller.select_monitor_preset(StringName(id))
-		_refresh_preset_row()
+		# The whole tab, so Remove lights up for a picked saved layout
+		# (it used to wait for Apply).
+		update_monitor_tab()
 	)
 	return card
 
@@ -1106,11 +1194,87 @@ func _draw_preset_blocks(diagram: Control, preset: Dictionary):
 ## The gear opens Advanced Settings; pressed again, it returns to the tab that
 ## was open before.
 func toggle_settings_page():
-	if _current_tab == SETTINGS_TAB:
+	_toggle_page(SETTINGS_TAB)
+
+## Steam Frame: the signal icon opens the Connection page the same way.
+func toggle_connection_page():
+	_toggle_page(CONNECTION_PAGE)
+
+## Steam Frame: the heat icon opens the Headset page the same way.
+func toggle_headset_page():
+	_toggle_page(HEADSET_PAGE)
+
+## Advanced Settings > Heat Icon changed (or the settings loaded).
+func apply_heat_icon() -> void:
+	if _headset == null:
+		return
+	_headset.apply_style()
+	_headset.button.visible = _current_tab != PCVR_PAGE and _headset.shown()
+	_headset.apply_battery_style()
+	if _headset.battery_button:
+		_headset.battery_button.visible = _current_tab != PCVR_PAGE and _headset.battery_style() != 0
+
+func _toggle_page(page: int) -> void:
+	if _current_tab == page:
 		switch_tab(_tab_before_settings)
-	else:
+		return
+	# From one of these pages to the other: the tab to go back to stays.
+	if _current_tab not in [SETTINGS_TAB, CONNECTION_PAGE, HEADSET_PAGE, COLOR_PAGE]:
 		_tab_before_settings = _current_tab
-		switch_tab(SETTINGS_TAB)
+	switch_tab(page)
+
+## Advanced > Colors > Cursor, Beam, Controllers or Glow.
+func open_color_page(kind: String) -> void:
+	if _color_page == null:
+		return
+	_scroll_before_color = _settings_scroll.scroll_vertical if _settings_scroll else 0
+	_color_page.open(kind)
+	switch_tab(COLOR_PAGE)
+
+## Back to Advanced Settings, where you were on it.
+func close_color_page() -> void:
+	switch_tab(SETTINGS_TAB)
+	if _settings_scroll:
+		_settings_scroll.set_deferred("scroll_vertical", _scroll_before_color)
+		_cull_settings_page.call_deferred()
+
+## A key of Nightfall's keyboard while the picker's hex code is being typed.
+func color_page_takes(key_code: int) -> bool:
+	return _color_page != null and _color_page.take_key(key_code)
+
+## A colour's button: its code, and the colour along the bottom.
+func set_color_btn(btn: Button, text: String, c: Color, no_color: bool) -> void:
+	if btn == null:
+		return
+	update_option_btn(btn, text)
+	var strip := btn.get_node_or_null("ColorStrip") as ColorRect
+	if strip == null:
+		strip = ColorRect.new()
+		strip.name = "ColorStrip"
+		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(strip)
+		strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		strip.offset_left = SLIDER_MARGIN
+		strip.offset_right = -SLIDER_MARGIN
+		strip.offset_top = -26
+		strip.offset_bottom = -12
+	strip.visible = not no_color
+	strip.color = c
+
+## The Buttons tab's "Connection Page": the menu, open at that page.
+func open_connection_page() -> void:
+	if _connection == null:
+		return
+	if not main.ui_visible:
+		main._toggle_ui()
+	if _current_tab != CONNECTION_PAGE:
+		_toggle_page(CONNECTION_PAGE)
+
+func process_connection(delta: float) -> void:
+	if _connection:
+		_connection.process(delta)
+	if _headset:
+		_headset.process(delta)
 
 func update_ui():
 	main.get_node("%Crosshair").visible = (not main.is_xr_active and not main.mouse_captured_by_stream)
@@ -1118,6 +1282,10 @@ func update_ui():
 	refresh_pcvr_menu()
 
 func pcvr_settings_available() -> bool:
+	# Steam Frame: the headset's part of PC VR is not in this build (it
+	# is Android's), so the PCVR link beside the settings toggle led nowhere.
+	if main.get("device_is_steam_frame") == true:
+		return false
 	return main.pcvr_handover.state == main.pcvr_handover.State.ACTIVE or (main.get("welcome_screen") != null and main.welcome_screen.xr_settings_available())
 
 func process_pcvr_menu(delta: float) -> void:
@@ -1303,6 +1471,14 @@ func switch_tab(tab: int):
 	if tab != PCVR_PAGE: _vr_library_open = false
 	if _vr_library: _vr_library.visible = tab == PCVR_PAGE and _vr_library_open
 	if _pcvr_page: _pcvr_page.visible = (tab == PCVR_PAGE and not _vr_library_open)
+	if _connection:
+		_connection.set_active(tab == CONNECTION_PAGE)
+		_connection.button.visible = tab != PCVR_PAGE
+	if _headset:
+		_headset.set_active(tab == HEADSET_PAGE)
+		_headset.button.visible = tab != PCVR_PAGE and _headset.shown()
+	if _color_page:
+		_color_page.set_active(tab == COLOR_PAGE)
 	if _settings_gear_btn: _settings_gear_btn.visible = tab != PCVR_PAGE
 	if main._ui_exit_btn: main._ui_exit_btn.visible = tab != PCVR_PAGE
 	if main._ui_disconnect_btn: main._ui_disconnect_btn.visible = main.is_streaming and tab != PCVR_PAGE
@@ -1352,17 +1528,17 @@ func switch_tab(tab: int):
 	if tab == SETTINGS_TAB and _settings_scroll:
 		_settings_scroll.scroll_vertical = 0
 		_cull_settings_page.call_deferred()
+		_log_settings_width.call_deferred()
 	for node in _settings_hidden_chrome:
 		if is_instance_valid(node):
-			node.visible = tab not in [SETTINGS_TAB, PCVR_PAGE]
+			node.visible = tab not in [SETTINGS_TAB, PCVR_PAGE, CONNECTION_PAGE, HEADSET_PAGE, COLOR_PAGE]
 	if _brand_label:
-		_brand_label.text = "PCVR Settings" if tab == PCVR_PAGE else ("Advanced Settings" if tab == SETTINGS_TAB else "Nightfall")
+		_brand_label.text = _page_title(tab) if _page_title(tab) != "" else "Nightfall"
 		update_brand_label.call_deferred()
 	if _bottom_margin:
 		_bottom_margin.custom_minimum_size.y = SETTINGS_BOTTOM_MARGIN_PX if tab == SETTINGS_TAB else MENU_BOTTOM_MARGIN_PX
 	_tab_btn_display.add_theme_color_override("font_color", Color(1, 1, 1, 1.0) if tab == 0 else Color(1, 1, 1, 0.5))
 	_tab_btn_stream.add_theme_color_override("font_color", Color(1, 1, 1, 1.0) if tab == 1 else Color(1, 1, 1, 0.5))
-	_tint_stream_tab()
 	_refresh_status_line()
 
 	refresh_link_tip()
@@ -1474,10 +1650,10 @@ func build_ui():
 
 	main._ui_center_btn = Button.new()
 	main._ui_center_btn.text = "\u25C9"
-	_set_button_tooltip(main._ui_center_btn, "Return the menu and screens to their default positions.")
+	_set_button_tooltip(main._ui_center_btn, "Puts the main screen straight ahead and level, at the distance set in Screen Distance.\nCloses the menu and keyboard, and forgets where you moved them.")
 	main._ui_center_btn.focus_mode = Control.FOCUS_NONE
 	main._ui_center_btn.custom_minimum_size = Vector2(60, 36)
-	main._ui_center_btn.add_theme_font_size_override("font_size", 22)
+	main._ui_center_btn.add_theme_font_size_override("font_size", TOOLBAR_DOT_FONT)
 	main._ui_center_btn.add_theme_color_override("font_color", Color(0.5, 0.7, 1.0, 0.6))
 	main._ui_center_btn.add_theme_color_override("font_hover_color", Color(0.6, 0.8, 1.0, 1.0))
 	var center_style = main._btn_style.duplicate()
@@ -1515,9 +1691,11 @@ func build_ui():
 	_settings_gear_btn.name = "SettingsGear"
 	_settings_gear_btn.icon = load("res://src/assets/gear_icon.svg")
 	_settings_gear_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_set_button_tooltip(_settings_gear_btn, "Open settings: language, logs, stats, and connection options.")
+	_set_button_tooltip(_settings_gear_btn, "Advanced Settings: screen, controllers, performance, voice, connection, language and logs.")
 	_settings_gear_btn.focus_mode = Control.FOCUS_NONE
 	_settings_gear_btn.custom_minimum_size = Vector2(60, 36)
+	_settings_gear_btn.expand_icon = true
+	_settings_gear_btn.add_theme_constant_override("icon_max_width", TOOLBAR_ICON)
 	_settings_gear_btn.add_theme_color_override("icon_normal_color", Color(1, 1, 1, 0.5))
 	_settings_gear_btn.add_theme_color_override("icon_hover_color", Color(1, 1, 1, 1))
 	_settings_gear_btn.add_theme_color_override("icon_pressed_color", Color(1, 1, 1, 1))
@@ -1538,6 +1716,37 @@ func build_ui():
 	_settings_gear_btn.add_theme_stylebox_override("normal", gear_style)
 	_settings_gear_btn.add_theme_stylebox_override("hover", gear_hover)
 	_settings_gear_btn.add_theme_stylebox_override("pressed", gear_hover)
+	if MenuSchema._IS_FRAME:
+		# Steam Frame: signal bars beside the gear; they open the Connection page.
+		# A thermometer before them opens the Headset page.
+		_headset = FrameHeadsetPanel.new(self, main)
+		var headset_btn := _headset.build_button()
+		_set_button_tooltip(headset_btn, "Headset: temperatures, power and how hard the chips are working.\nIcon: amber while slowing down to cool off, red near a chip's limit.")
+		for state in ["normal", "hover", "pressed"]:
+			var square_h: StyleBoxFlat = (gear_style if state == "normal" else gear_hover).duplicate()
+			square_h.set_corner_radius_all(0)
+			headset_btn.add_theme_stylebox_override(state, square_h)
+		headset_btn.button_down.connect(toggle_headset_page)
+		# The battery icon (Advanced Settings > Battery Icon) before it.
+		var battery_btn := _headset.build_battery_button()
+		_set_button_tooltip(battery_btn, "Headset battery: its charge (green while charging, amber at 20%, red at 10%).\nOpens the Headset page.")
+		for state in ["normal", "hover", "pressed"]:
+			var square_b: StyleBoxFlat = (gear_style if state == "normal" else gear_hover).duplicate()
+			square_b.set_corner_radius_all(0)
+			battery_btn.add_theme_stylebox_override(state, square_b)
+		battery_btn.button_down.connect(toggle_headset_page)
+		top_row.add_child(battery_btn)
+		top_row.add_child(headset_btn)
+		_connection = FrameConnectionPanel.new(self, main)
+		var connection_btn := _connection.build_button()
+		_set_button_tooltip(connection_btn, "Connection: Choose whether Wi-Fi, adapter, or Multi-Link carries the stream.\nProvides information about signal quality, stream performance, and network management.")
+		# The gear keeps the group's rounded end; this one is square beside it.
+		for state in ["normal", "hover", "pressed"]:
+			var square: StyleBoxFlat = (gear_style if state == "normal" else gear_hover).duplicate()
+			square.set_corner_radius_all(0)
+			connection_btn.add_theme_stylebox_override(state, square)
+		connection_btn.button_down.connect(toggle_connection_page)
+		top_row.add_child(connection_btn)
 	top_row.add_child(_settings_gear_btn)
 
 	var left_spacer = Control.new()
@@ -1579,7 +1788,9 @@ func build_ui():
 
 	main._ui_exit_btn = Button.new()
 	main._ui_exit_btn.text = "Exit"
-	_set_button_tooltip(main._ui_exit_btn, "Close Nightfall.")
+	# On the Frame, Exit takes two presses: a menu can open with Exit where the
+	# pointer is, and the next trigger press would close Nightfall.
+	_set_button_tooltip(main._ui_exit_btn, EXIT_TIP_FRAME if MenuSchema._IS_FRAME else "Close Nightfall.")
 	main._ui_exit_btn.focus_mode = Control.FOCUS_NONE
 	main._ui_exit_btn.custom_minimum_size = Vector2(100, 36)
 	main._ui_exit_btn.add_theme_font_size_override("font_size", 22)
@@ -1607,7 +1818,7 @@ func build_ui():
 
 	main._ui_disconnect_btn = Button.new()
 	main._ui_disconnect_btn.text = "Disconnect"
-	_set_button_tooltip(main._ui_disconnect_btn, "End the current stream and return to server selection.")
+	_set_button_tooltip(main._ui_disconnect_btn, "End the stream and go back to the start page.")
 	main._ui_disconnect_btn.focus_mode = Control.FOCUS_NONE
 	main._ui_disconnect_btn.custom_minimum_size = Vector2(140, 36)
 	main._ui_disconnect_btn.add_theme_font_size_override("font_size", 22)
@@ -1702,11 +1913,11 @@ func build_ui():
 	_tab_ai3d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tab_ai3d.visible = false
 	vbox.add_child(_tab_ai3d)
-	# Steam Frame: AI 3D needs Nightfall Meteor on the PC; say so instead of
+	# Steam Frame: AI 3D needs Nightfall Frame Meteor on the PC; say so instead of
 	# only greying everything out.
 	var ai3d_notice := Label.new()
 	ai3d_notice.name = "Ai3dNotice"
-	ai3d_notice.text = "AI 3D on the Steam Frame uses Nightfall Meteor on your PC.\nStart Meteor on the PC, then reconnect."
+	ai3d_notice.text = "AI 3D on the Steam Frame uses Nightfall Frame Meteor on your PC.\nStart Meteor on the PC, then reconnect."
 	ai3d_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ai3d_notice.add_theme_font_size_override("font_size", 24)
 	ai3d_notice.add_theme_color_override("font_color", Color(0.55, 0.75, 1.0))
@@ -1738,7 +1949,7 @@ func build_ui():
 	_tab_ai3d.add_child(ai3d_row1)
 
 	main._ui_3d_mode_btn = make_option_btn("3D Mode", "Auto")
-	_set_button_tooltip(main._ui_3d_mode_btn, "How hard the headset works on AI depth: Auto picks for you, Fast is lighter and smoother, Standard gives better depth but costs more.")
+	_set_button_tooltip(main._ui_3d_mode_btn, "How accurately the headset uses the depth map to make the 3D image. Auto picks for you.\nStandard: the most accurate. Fast: less accurate, but lighter on the headset.")
 	# Hidden on Android (updated for real by update_3d_btn_state(), which
 	# also runs during this same init - set here too so there's no
 	# one-frame flash before that first fires, matching 3D Debug's own
@@ -1750,8 +1961,11 @@ func build_ui():
 	# (The Steam Frame port had its own AI 3D on/off switch in this row. Upstream
 	# 0.9 added the same switch to the row below (_ui_3d_enable_btn), so that
 	# one is used on every device and _ai3d_toggle_btn stays unset.)
-	main._ui_3d_type_btn = make_option_btn("Type", "GPU")
-	_set_button_tooltip(main._ui_3d_type_btn, "For depth made on the headset: run the AI model on the headset's CPU, or on its graphics chip (GPU, via Vulkan). Not used when Nightfall Meteor makes the depth on your PC.")
+	main._ui_3d_type_btn = make_option_btn("Runs On" if main.device_is_steam_frame else "Type", "GPU")
+	if main.device_is_steam_frame:
+		_set_button_tooltip(main._ui_3d_type_btn, FRAME_DEPTH_CHIP_TIP)
+	else:
+		_set_button_tooltip(main._ui_3d_type_btn, "For depth made on the headset: run the AI model on the headset's CPU, or on its graphics chip (GPU, via Vulkan). Not used when Meteor makes the depth on your PC.")
 	main._ui_3d_type_btn.visible = not ai3d_options_locked
 	ai3d_row1.add_child(main._ui_3d_type_btn)
 	main._ui_3d_btn = make_option_btn("Quality", main.settings_controller.ai_3d_models[0].label)
@@ -1790,7 +2004,7 @@ func build_ui():
 	# The same On/Off as the Display tab's AI 3D button, where people looking
 	# for it in this tab didn't find it.
 	main._ui_3d_enable_btn = make_option_btn("AI 3D", "Off")
-	_set_button_tooltip(main._ui_3d_enable_btn, "Convert normal video into stereoscopic 3D using local depth inference.")
+	_set_button_tooltip(main._ui_3d_enable_btn, "Turn ordinary flat video into 3D." if MenuSchema._IS_FRAME else "Convert normal video into stereoscopic 3D using local depth inference.")
 	ai3d_row2.add_child(main._ui_3d_enable_btn)
 	main._ui_3d_hz_cap_btn = make_option_btn("Hz Cap", "20hz")
 	_set_button_tooltip(main._ui_3d_hz_cap_btn, FRAME_DEPTH_RATE_TIP if main.settings_controller.frame_depth_available()
@@ -1806,13 +2020,13 @@ func build_ui():
 		# Sliders with a wider range (Separation 25-400%, Convergence 0-100%),
 		# and tooltips that fit the bar's two lines.
 		make_slider_btn(main._ui_3d_separation_btn, MenuSchema.TARGET_SETTINGS, &"set_ai_3d_separation", SettingsController.AI3D_SEPARATION_SLIDER_STEPS, 13)
-		_set_button_tooltip(main._ui_3d_separation_btn, "How strong the 3D is. Default 75%.\nHigher pushes near and far further apart, but edges stretch more.")
+		_set_button_tooltip(main._ui_3d_separation_btn, "How strong the 3D is.\nHigher pushes near and far further apart, but edges stretch more.")
 		make_slider_btn(main._ui_3d_convergence_btn, MenuSchema.TARGET_SETTINGS, &"set_ai_3d_convergence", 20, 50)
-		_set_button_tooltip(main._ui_3d_convergence_btn, "Sets which part of the picture sits on the screen's surface. Default 50%.\nLower: more comes out toward you. Higher: more sinks in behind the screen.")
+		_set_button_tooltip(main._ui_3d_convergence_btn, "How near or far the whole 3D picture sits.\nLower: closer to you. Higher: farther back, behind the screen.")
 	if OS.get_name() == "Android" or main.device_is_steam_frame:
 		main._ui_3d_depth_view_btn = make_option_btn("Depth View", "Off")
 		_set_button_tooltip(main._ui_3d_depth_view_btn,
-			"Show the final depth map used by AI 3D.")
+			"Shows the depth map used by AI 3D.")
 		ai3d_row2.add_child(main._ui_3d_depth_view_btn)
 	if OS.get_name() == "Android" and SHOW_AI3D_DEPTH_DEBUG:
 		main._ui_3d_debug_btn = make_option_btn("3D Debug", "Off")
@@ -1824,6 +2038,12 @@ func build_ui():
 		_set_button_tooltip(main._ui_3d_process_debug_btn,
 			"Progressively enable the AI 3D warp stages for troubleshooting.")
 		ai3d_row2.add_child(main._ui_3d_process_debug_btn)
+	if main.device_is_steam_frame:
+		# As on Android, how the 3D is made is on top: Quality, Runs On, 3D Mode,
+		# Hz Cap; below, AI 3D, Separation, Convergence, Depth View.
+		ai3d_row1.move_child(main._ui_3d_btn, 0)
+		ai3d_row1.move_child(main._ui_3d_type_btn, 1)
+		main._ui_3d_hz_cap_btn.reparent(ai3d_row1, false)
 	if ai3d_options_locked:
 		# Android: Model, Backend, GPU Priority, Hz Cap / four controls below.
 		ai3d_row2.remove_child(main._ui_3d_hz_cap_btn)
@@ -1861,10 +2081,10 @@ func build_ui():
 	legacy_monitors.add_child(mon_row1)
 
 	main._ui_monitors_btn = make_compact_option_btn("Monitors", "1")
-	_set_button_tooltip(main._ui_monitors_btn, "Choose how many physical host monitors are displayed.")
+	_set_button_tooltip(main._ui_monitors_btn, "How many of the PC's own monitors to show.")
 	mon_row1.add_child(main._ui_monitors_btn)
 	main._ui_virtual_monitors_btn = make_compact_option_btn("Virtual", "0")
-	_set_button_tooltip(main._ui_virtual_monitors_btn, "How many virtual monitors to add. Windows decides where a new one sits on its desktop:\narrange it once in Windows' Display settings and it is remembered.")
+	_set_button_tooltip(main._ui_virtual_monitors_btn, "How many virtual monitors to add. Windows decides where a new one sits on its desktop.\nArrange it once in Windows display settings, and it's remembered.")
 	mon_row1.add_child(main._ui_virtual_monitors_btn)
 	_browser_screens_btn = make_compact_option_btn("Browsers", "0")
 	_browser_screens_btn.disabled = true
@@ -1904,19 +2124,35 @@ func build_ui():
 	_set_button_tooltip(main._ui_apply_preset_btn, "Apply the selected monitor layout.")
 	mon_actions_row1.add_child(main._ui_apply_preset_btn)
 	main._ui_save_preset_btn = make_action_btn("Save")
-	_set_button_tooltip(main._ui_save_preset_btn, "Save the current layout as a preset.")
+	_set_button_tooltip(main._ui_save_preset_btn, "Save this layout as a card, to pick it again later.")
 	mon_actions_row1.add_child(main._ui_save_preset_btn)
 	main._ui_remove_preset_btn = make_action_btn("Remove")
-	_set_button_tooltip(main._ui_remove_preset_btn, "Delete the selected custom preset.")
+	_set_button_tooltip(main._ui_remove_preset_btn, "Delete the layout you saved and picked.")
 	mon_actions_row1.add_child(main._ui_remove_preset_btn)
 	main._ui_grid_mode_btn = make_compact_option_btn("Grid Mode", "On")
-	_set_button_tooltip(main._ui_grid_mode_btn, "On: the screens sit in a grid and move as one. Off: each screen can be grabbed and placed on\nits own, and moving the main screen still brings the others along.")
+	_set_button_tooltip(main._ui_grid_mode_btn, "On: the screens sit in a grid and move as one.\nOff: move each screen on its own. Moving the main screen still brings the others along.")
 	mon_actions_row1.add_child(main._ui_grid_mode_btn)
 
 	_tab_settings = _build_menu_tab(vbox, MenuSchema.get_tab(&"settings"))
+	_style_scroll_bar(_settings_scroll.get_v_scroll_bar(), SCROLL_BAR_LIFT)
 	_build_pcvr_advanced(_settings_scroll.get_child(0))
 	_build_xr_workspace_probe(_settings_scroll.get_child(0))
 	_build_language_grid(_settings_scroll.get_child(0))
+	if MenuSchema._IS_FRAME:
+		# Steam Frame: which build this is, at the foot of the page.
+		var version_gap := Control.new()
+		version_gap.custom_minimum_size = Vector2(0, 20)
+		version_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_settings_scroll.get_child(0).add_child(version_gap)
+		var version_label := Label.new()
+		version_label.name = "FrameVersionLine"
+		version_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		version_label.text = main.frame_version_line(main.frame_build_name())
+		version_label.add_theme_font_size_override("font_size", 20)
+		version_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
+		version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		version_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_settings_scroll.get_child(0).add_child(version_label)
 	var settings_end_space := Control.new()
 	settings_end_space.name = "SettingsEndSpace"
 	settings_end_space.custom_minimum_size = Vector2(0, 24)
@@ -1941,6 +2177,13 @@ func build_ui():
 	_pcvr_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pcvr_page.visible = false
 	overlay.add_child(_pcvr_page)
+	if _connection:
+		overlay.add_child(_connection.build_page())
+	if _headset:
+		overlay.add_child(_headset.build_page())
+	if MenuSchema._IS_FRAME:
+		_color_page = ColorPickerPage.new(self, main)
+		overlay.add_child(_color_page.build_page())
 	_pcvr_info = Label.new()
 	_pcvr_info.add_theme_font_size_override("font_size", 22)
 	_pcvr_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2007,7 +2250,7 @@ func build_ui():
 
 	main._ui_status_label = Label.new()
 	main._ui_status_label.name = "StatusLabel"
-	main._ui_status_label.text = "Ready"
+	main._ui_status_label.text = Localization.t("Ready")
 	main._ui_status_label.add_theme_font_size_override("font_size", 22)
 	main._ui_status_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.35))
 	main._ui_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2064,7 +2307,7 @@ func build_ui():
 	bottom_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(bottom_margin)
 
-	main._ui_exit_btn.button_down.connect(func(): main.exit_app())
+	main._ui_exit_btn.button_down.connect(_exit_pressed)
 	main._ui_disconnect_btn.button_down.connect(func(): main.disconnect_stream())
 	main._ui_close_btn.button_down.connect(func(): main._toggle_ui())
 	main._ui_center_btn.button_down.connect(func(): main._reset_positions())
@@ -2108,6 +2351,8 @@ func build_ui():
 func _build_pcvr_advanced(content: VBoxContainer) -> void:
 	var section := VBoxContainer.new()
 	section.name = "PCVRAdvancedSettings"
+	# Steam Frame: PC VR is not in this build, so its option is not shown.
+	section.visible = not MenuSchema._IS_FRAME
 	section.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(section)
 	section.add_child(_make_section_title("PCVR"))
@@ -2170,6 +2415,8 @@ func _build_button_binding_rows(content: VBoxContainer) -> void:
 	content.add_child(_bind_box)
 	_bind_show("root")
 
+const ACTION_BTN_WIDTH := 320.0
+
 func _bind_row() -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -2182,6 +2429,10 @@ func _bind_row() -> HBoxContainer:
 func _bind_btn(row: BoxContainer, label: String, value: String, tip: String, action: Callable) -> Button:
 	var b := make_option_btn(label, value)
 	_set_button_tooltip(b, tip)
+	# Names are longer in some languages: they take a second line rather than
+	# make the menu wider than its picture.
+	if Localization.current() != Localization.DEFAULT_LANGUAGE:
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(b)
 	_make_scroll_friendly(b)
 	# Deferred: most binding actions rebuild the page, and freeing the button
@@ -2191,7 +2442,15 @@ func _bind_btn(row: BoxContainer, label: String, value: String, tip: String, act
 			action.call_deferred())
 	return b
 
-func _bind_grid(items: Array, mapping: bool = false) -> void:
+## Back, in the last row of buttons when it has room (fewer than `per_row`),
+## otherwise in a row of its own.
+func _bind_back(target: Callable, per_row: int = 5) -> void:
+	var n := _bind_box.get_child_count()
+	var last: Node = _bind_box.get_child(n - 1) if n > 0 else null
+	var row: HBoxContainer = (last as HBoxContainer) if last is HBoxContainer and last.get_child_count() > 0 and last.get_child_count() < per_row else null
+	_bind_btn(row if row else _bind_row(), "< Back", "", "Go back one page.", target)
+
+func _bind_grid(items: Array, mapping: bool = false, color: Color = MAP_COLOR) -> void:
 	# items: [[label, value, tip, Callable], ...] laid out five to a row (the
 	# Frame's wider menu).
 	# mapping: draw as "physical control (small, grey) -> what it does (big, blue)".
@@ -2201,13 +2460,17 @@ func _bind_grid(items: Array, mapping: bool = false) -> void:
 			row = _bind_row()
 		var it: Array = items[i]
 		if mapping:
-			_bind_map_btn(row, it[0], it[1], it[2], it[3])
+			_bind_map_btn(row, it[0], it[1], it[2], it[3], it[4] if it.size() > 4 else color)
 		else:
 			_bind_btn(row, it[0], it[1], it[2], it[3])
 
 # A mapping button: the controller button on top in small grey capitals, and
 # what it does underneath, larger and blue, so input and output can't be mixed up.
-func _bind_map_btn(row: BoxContainer, input: String, output: String, tip: String, action: Callable) -> Button:
+## Chord's pages show what a button does with the chord held in amber.
+const CHORD_COLOR := Color(1.0, 0.72, 0.3, 1)
+const MAP_COLOR := Color(0.55, 0.8, 1.0, 1)
+
+func _bind_map_btn(row: BoxContainer, input: String, output: String, tip: String, action: Callable, color: Color = MAP_COLOR) -> Button:
 	var b := make_option_btn("", "")
 	b.text = ""
 	_set_button_tooltip(b, tip)
@@ -2217,17 +2480,21 @@ func _bind_map_btn(row: BoxContainer, input: String, output: String, tip: String
 	box.add_theme_constant_override("separation", 4)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var top := Label.new()
-	top.text = input.to_upper()
+	top.text = Localization.upper(Localization.t(input))
 	top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	top.add_theme_font_size_override("font_size", 19)
+	# A long name in another language is drawn smaller, to stay inside the button.
+	var top_size := 19
+	while top_size > 13 and ThemeDB.fallback_font.get_string_size(top.text, HORIZONTAL_ALIGNMENT_LEFT, -1, top_size).x > b.custom_minimum_size.x - 16.0:
+		top_size -= 1
+	top.add_theme_font_size_override("font_size", top_size)
 	top.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bottom := Label.new()
-	bottom.text = output
+	bottom.text = Localization.t(output)
 	bottom.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bottom.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	bottom.add_theme_font_size_override("font_size", 28)
-	bottom.add_theme_color_override("font_color", Color(0.55, 0.8, 1.0, 1))
+	bottom.add_theme_font_size_override("font_size", _map_font_size(bottom.text, b.custom_minimum_size.x))
+	bottom.add_theme_color_override("font_color", color)
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(top)
 	box.add_child(bottom)
@@ -2238,6 +2505,37 @@ func _bind_map_btn(row: BoxContainer, input: String, output: String, tip: String
 		if not _scroll_dragged:
 			action.call_deferred())
 	return b
+
+## The size at which a job's name keeps to two lines, with no word cut in two.
+func _map_font_size(text: String, width: float) -> int:
+	var font := ThemeDB.fallback_font
+	var size := 28
+	while size > 18 and Localization.current() != Localization.DEFAULT_LANGUAGE:
+		var fits := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, width, size).y <= font.get_height(size) * 2.5
+		for word in text.split(" "):
+			fits = fits and font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= width - 16.0
+		if fits:
+			break
+		size -= 1
+	return size
+
+## "X presses: Y", for the pages that pick what a button presses.
+func _presses(control: String, output: String) -> String:
+	return Localization.t("%s presses: %s") % [Localization.t(control), Localization.t(output)]
+
+## The controller button a page is about, with the grip in front on Chord's.
+func _bind_control(control: String) -> String:
+	var shown := Localization.t(ButtonBindings.control_name(control))
+	return Localization.t("Grip + %s") % shown if _bind_chord else shown
+
+## Names are longer in other languages: wider buttons keep them to two lines and
+## the page to its height. For rows of up to four.
+func _widen_translated(rows: Array) -> void:
+	if Localization.current() == Localization.DEFAULT_LANGUAGE:
+		return
+	for row in rows:
+		for b in row.get_children():
+			b.custom_minimum_size.x = 325
 
 func _bind_header(text: String) -> Label:
 	var l := Label.new()
@@ -2263,7 +2561,7 @@ var _name_label: Label = null
 # (tabs needed several clicks). Shift/Clear still rebuild, but deferred.
 func _name_refresh() -> void:
 	if is_instance_valid(_name_label):
-		_name_label.text = "Name: " + _profile_name_text + "_"
+		_name_label.text = Localization.t("Name: %s") % (_profile_name_text + "_")
 var _name_shift := true
 
 # A small on-menu keyboard for naming profiles.
@@ -2301,28 +2599,83 @@ func _bind_name_keys(parent: Container, edit_keys: Container) -> void:
 		_bind_show.call_deferred("name"), 120))
 
 # Key grid for Game Keys: one press picks the key.
-func _bind_key_picker(id: String) -> void:
+## The keys to pick from. With `picked`, a key goes there (the Custom
+## gamepad layout); without, it is the Game Key `id`.
+func _bind_key_picker(id: String, picked: Callable = Callable()) -> void:
 	var bb = main.button_bindings
-	var rows := [
-		[["1", KEY_1], ["2", KEY_2], ["3", KEY_3], ["4", KEY_4], ["5", KEY_5], ["6", KEY_6], ["7", KEY_7], ["8", KEY_8], ["9", KEY_9], ["0", KEY_0]],
-		[["Q", KEY_Q], ["W", KEY_W], ["E", KEY_E], ["R", KEY_R], ["T", KEY_T], ["Y", KEY_Y], ["U", KEY_U], ["I", KEY_I], ["O", KEY_O], ["P", KEY_P]],
-		[["A", KEY_A], ["S", KEY_S], ["D", KEY_D], ["F", KEY_F], ["G", KEY_G], ["H", KEY_H], ["J", KEY_J], ["K", KEY_K], ["L", KEY_L]],
-		[["Z", KEY_Z], ["X", KEY_X], ["C", KEY_C], ["V", KEY_V], ["B", KEY_B], ["N", KEY_N], ["M", KEY_M]],
-		[["Esc", KEY_ESCAPE], ["Tab", KEY_TAB], ["Shift", KEY_SHIFT], ["Ctrl", KEY_CTRL], ["Alt", KEY_ALT], ["Space", KEY_SPACE], ["Enter", KEY_ENTER]],
-		[["Up", KEY_UP], ["Down", KEY_DOWN], ["Left", KEY_LEFT], ["Right", KEY_RIGHT], ["Bksp", KEY_BACKSPACE], ["F1", KEY_F1], ["F2", KEY_F2], ["F3", KEY_F3], ["F4", KEY_F4], ["F5", KEY_F5]],
+	# Three blocks side by side, four rows high (the other keys five, with
+	# Insert to Page Down), so the whole picker
+	# fits the menu without scrolling under its status line: the letters and
+	# numbers, the F keys over the arrows, and the other keys.
+	var blocks := [
+		[
+			[["1", KEY_1], ["2", KEY_2], ["3", KEY_3], ["4", KEY_4], ["5", KEY_5], ["6", KEY_6], ["7", KEY_7], ["8", KEY_8], ["9", KEY_9], ["0", KEY_0]],
+			[["Q", KEY_Q], ["W", KEY_W], ["E", KEY_E], ["R", KEY_R], ["T", KEY_T], ["Y", KEY_Y], ["U", KEY_U], ["I", KEY_I], ["O", KEY_O], ["P", KEY_P]],
+			[["A", KEY_A], ["S", KEY_S], ["D", KEY_D], ["F", KEY_F], ["G", KEY_G], ["H", KEY_H], ["J", KEY_J], ["K", KEY_K], ["L", KEY_L]],
+			[["Z", KEY_Z], ["X", KEY_X], ["C", KEY_C], ["V", KEY_V], ["B", KEY_B], ["N", KEY_N], ["M", KEY_M]],
+		],
+		[
+			[["F1", KEY_F1], ["F2", KEY_F2], ["F3", KEY_F3], ["F4", KEY_F4]],
+			[["F5", KEY_F5], ["F6", KEY_F6], ["F7", KEY_F7], ["F8", KEY_F8]],
+			[["F9", KEY_F9], ["F10", KEY_F10], ["F11", KEY_F11], ["F12", KEY_F12]],
+			[["←", KEY_LEFT], ["↑", KEY_UP], ["↓", KEY_DOWN], ["→", KEY_RIGHT]],
+		],
+		[
+			[["Esc", KEY_ESCAPE], ["Tab", KEY_TAB], ["Bksp", KEY_BACKSPACE]],
+			[["Shift", KEY_SHIFT], ["Ctrl", KEY_CTRL], ["Alt", KEY_ALT]],
+			[["Space", KEY_SPACE], ["Enter", KEY_ENTER], ["Windows", KEY_META]],
+			# The six keys above the arrows, as on a keyboard.
+			[["Ins", KEY_INSERT], ["Home", KEY_HOME], ["PgUp", KEY_PAGEUP]],
+			[["Del", KEY_DELETE], ["End", KEY_END], ["PgDn", KEY_PAGEDOWN]],
+		],
 	]
-	for keys in rows:
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 6)
-		line.alignment = BoxContainer.ALIGNMENT_CENTER
-		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_bind_box.add_child(line)
-		for k in keys:
-			var code: int = k[1]
-			var w := 64 if String(k[0]).length() <= 2 else 100
-			line.add_child(_name_key(k[0], func():
-				bb.set_game_key(id, code)
-				_bind_show.call_deferred("game"), w))
+	var all_blocks := HBoxContainer.new()
+	all_blocks.add_theme_constant_override("separation", 22)
+	all_blocks.alignment = BoxContainer.ALIGNMENT_CENTER
+	all_blocks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bind_box.add_child(all_blocks)
+	for block_index in blocks.size():
+		var block: Array = blocks[block_index]
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation", 6)
+		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		all_blocks.add_child(column)
+		for keys in block:
+			var line := HBoxContainer.new()
+			line.add_theme_constant_override("separation", 6)
+			line.alignment = BoxContainer.ALIGNMENT_CENTER
+			line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			column.add_child(line)
+			for k in keys:
+				var code: int = k[1]
+				var label := String(k[0])
+				var w := 100 if block_index == 2 else 52
+				var b := _name_key(label, func():
+					if picked.is_valid():
+						picked.call(code)
+					else:
+						bb.set_game_key(id, code)
+						_bind_show.call_deferred("game"), w)
+				b.custom_minimum_size.y = PICKER_KEY_HEIGHT
+				b.add_theme_font_size_override("font_size", 24)
+				line.add_child(b)
+
+const PICKER_KEY_HEIGHT := 46
+
+## A picker page's header with Back (and any other buttons) beside it,
+## above the keys, so leaving needs no scrolling.
+func _bind_header_row(text: String, buttons: Array) -> void:
+	var row := _bind_row()
+	for item in buttons:
+		var b := _name_key(item[0], item[2], 150)
+		b.custom_minimum_size.y = PICKER_KEY_HEIGHT
+		_set_button_tooltip(b, item[1])
+		row.add_child(b)
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 26)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(l)
 
 const NAME_KEY_HEIGHT := 50
 
@@ -2331,12 +2684,14 @@ const NAME_KEY_HEIGHT := 50
 ## The Quality button's tooltip on the Steam Frame, by the choice it shows
 ## (the labels are SettingsController.FRAME_DEPTH_LABELS, "Meteor", and
 ## "Needs Meteor" for a build without on-headset depth). Two lines at most.
+const FRAME_DEPTH_SIZE_TIP := "How much detail the 3D depth has. More detail is more work for the headset,\nso it runs warmer and the 3D follows fast motion later."
 const FRAME_DEPTH_QUALITY_TIPS := {
-	"Meteor": "Depth made on your PC by Nightfall Meteor and sent with the picture: the sharpest, and the\nlightest on the headset. Press to change to a model that runs on the headset itself.",
-	"Headset: GPU": "Depth made on the headset's graphics chip: about as fine as Detail and twice as quick, and it\nleaves the processor free for voice typing. Drawing frames takes priority over refreshing depth.",
-	"Headset: Detail": "Depth made on the headset's processor with the finer model. The slowest of the three headset\nchoices and the heaviest on the processor; voice typing takes longer while it runs.",
-	"Headset: Light": "Depth made on the headset's processor with a small, fast model: coarser depth, the least work\nof the three headset choices.",
-	"Needs Meteor": "Where the depth comes from. This build makes none on the headset,\nso it needs Nightfall Meteor on your PC.",
+	"Meteor": "Made on your PC by Meteor, so it costs the headset the least.\nChoose the model in Meteor's menu on the PC.",
+	"Headset: Light 256": FRAME_DEPTH_SIZE_TIP,
+	"Headset: Balanced 384": FRAME_DEPTH_SIZE_TIP,
+	"Headset: Detail 512": FRAME_DEPTH_SIZE_TIP,
+	"Headset: Fine 672": FRAME_DEPTH_SIZE_TIP,
+	"Needs Meteor": "Where the depth comes from. This build makes none on the headset,\nso it needs Nightfall Frame Meteor on your PC.",
 }
 
 ## Shown in place of the above while the stream passes through a Meteor
@@ -2347,7 +2702,7 @@ func _through_meteor() -> bool:
 	var manager = main.get("stream_manager")
 	return manager != null and manager.has_method("through_meteor") and manager.through_meteor()
 
-## Steam Frame: Stream Link's tooltip again, for a stream that has started or
+## Steam Frame: Stream Connection's tooltip again, for a stream that has started or
 ## stopped (it says so when the stream isn't going through Meteor).
 func refresh_link_tip() -> void:
 	var btn = main.get("_ui_second_link_btn")
@@ -2361,8 +2716,10 @@ func _meteor_without_depth() -> bool:
 	return not manager.meteor_address().is_empty() and MeteorDepthReceiver.is_supported() and manager.meteor_depth_info().is_empty()
 
 static func frame_depth_quality_tip(choice: String) -> String:
-	return FRAME_DEPTH_QUALITY_TIPS.get(choice, "Where the 3D depth is made: on your PC by Nightfall Meteor, or on the headset by one of three models.")
-const FRAME_DEPTH_RATE_TIP := "How often the headset's depth model runs. Auto starts at 20 and slows when frames run late.\nLower is cooler, with steadier frames and typing. Detail can't keep up above about 15."
+	return FRAME_DEPTH_QUALITY_TIPS.get(choice, "Where the 3D depth is made: on your PC by Nightfall Frame Meteor, or on the headset by one of its own models.")
+## The Runs On button (the original's Type) on the Steam Frame.
+const FRAME_DEPTH_CHIP_TIP := "Where the 3D depth is made. PC (Meteor): on your PC.\nGraphics Chip: on the headset. Processor: on the headset too, but typically slower and hotter."
+const FRAME_DEPTH_RATE_TIP := "How often a second the headset makes new depth. Auto starts at 20 and slows if needed.\nLower is cooler and steadier, but the 3D follows fast motion later."
 
 ## The Buttons tab's entry for the custom gamepad layout's button mapping.
 const CUSTOM_GAMEPAD_LABEL := "Custom Gamepad"
@@ -2380,42 +2737,58 @@ func _name_key(label: String, action: Callable, width: int = 64) -> Button:
 var _bind_page := "root"
 
 # The menu's status line (stream figures that keep changing) is a distraction
-# right under the keyboard while a profile is being named.
+# on the Buttons tab's pages past the first (naming a profile, the key and
+# button pickers), so it shows there only on the first page. Hidden, not only
+# see-through: its place goes to the page, whose last row was cut off without it.
 func _refresh_status_line() -> void:
-	if main._ui_status_label:
-		main._ui_status_label.modulate.a = 0.0 if (_current_tab == BUTTONS_TAB and _bind_page == "name") else 1.0
+	if main._ui_status_label and _current_tab == BUTTONS_TAB:
+		main._ui_status_label.visible = _bind_page == "root"
+
+## The category and action pages are choosing a chorded job.
+var _bind_chord := false
+
+var _bind_args := ["", "", ""]
+
+## A custom macro was made, changed or deleted on the keyboard: the page that
+## shows it is made again. (Not a page someone may be typing on.)
+func macros_changed() -> void:
+	if _bind_page in ["hand", "chord", "category", "action"]:
+		_bind_show.callv([_bind_page] + _bind_args)
 
 func _bind_show(page: String, hand: String = "", control: String = "", category: String = "") -> void:
 	if not _bind_box:
 		return
 	var bb = main.button_bindings
 	_bind_page = page
+	_bind_args = [hand, control, category]
 	_refresh_status_line()
 	for ch in _bind_box.get_children():
 		_bind_box.remove_child(ch)
 		ch.queue_free()
 	bb.buttons.clear()
 	bb.enabled_button = null
-	var hand_name := "Right Controller" if hand == "right" else "Left Controller"
+	var hand_name := Localization.t("Right Controller" if hand == "right" else "Left Controller")
 	match page:
 		"root":
 			var r1 := _bind_row()
 			bb.enabled_button = _bind_btn(r1, "Custom Buttons", "On" if bb.enabled else "Off",
-				"Off: every button does its Default job, whatever you've set (your own layout is kept for when this is back on). Controller mapping modes take over the buttons either way.", bb.toggle_enabled)
-			_bind_btn(r1, "Reset Buttons", "", "Reset your custom buttons, Keyboard+Mouse keys or gamepad layout (you can save a profile first).", _bind_show.bind("confirm_reset"))
+				"Off: every button does its original job. Your own layout is kept for when you turn this on.\nGamepad and Keyboard+Mouse modes use the buttons their own way.", bb.toggle_enabled)
+			_bind_btn(r1, "Reset Buttons", "", "Reset the custom buttons, Keyboard+Mouse keys or gamepad layout.\nYou can save a profile first.", _bind_show.bind("confirm_reset"))
 			_bind_btn(r1, "Profiles", bb.current_profile if bb.current_profile != "" else "None",
 				"Save the current buttons as a named profile, or load, update or delete a saved one.", _bind_show.bind("profiles"))
 			var r2 := _bind_row()
-			_bind_btn(r2, "Left Controller", "D-pad View Stick Bumper", "Choose what the left controller's buttons do.", _bind_show.bind("hand", "left"))
-			_bind_btn(r2, "Right Controller", "A B X Y Menu Stick Bumper", "Choose what the right controller's buttons do.", _bind_show.bind("hand", "right"))
+			# What the page is for, not a list of the buttons on it.
+			_bind_btn(r2, "Left Controller", "Desktop Buttons", "Choose what the left controller's buttons do while pointing at the PC.\nDoes not apply in Game Controller mode.", _bind_show.bind("hand", "left"))
+			_bind_btn(r2, "Right Controller", "Desktop Buttons", "Choose what the right controller's buttons do while pointing at the PC.\nDoes not apply in Game Controller mode.", _bind_show.bind("hand", "right"))
 			# Not "Gamepad Layout" with the Control tab's value under it: the
 			# two read the same there and here, and do different things (that
 			# one picks a layout, this one opens the custom one's mapping).
 			_bind_btn(r2, CUSTOM_GAMEPAD_LABEL, "Button Mapping",
-				"Make your own gamepad layout: which gamepad button each Frame button presses. Used while Control > Gamepad Layout is Custom. Saved with your profiles.", _bind_show.bind("pad"))
-			_bind_btn(r2, "Game Keys", "Keyboard+Mouse", "Choose which key each control presses in Game Controller's Keyboard+Mouse mode. Saved with your profiles.", _bind_show.bind("game"))
+				"Make your own gamepad layout: which gamepad button each Frame button presses.\nUsed while Control > Gamepad Layout is Custom. Saved with your profiles.", _bind_show.bind("pad"))
+			_bind_btn(r2, "Game Keys", "Keyboard+Mouse", "Choose which key each control presses in Game Controller's Keyboard+Mouse mode.\nSaved with your profiles.", _bind_show.bind("game"))
+			_widen_translated([r1, r2])
 		"pad":
-			_bind_header("%s (used while Control > Gamepad Layout is Custom)" % CUSTOM_GAMEPAD_LABEL)
+			_bind_header(Localization.t("%s (used while Control > Gamepad Layout is Custom)") % Localization.t(CUSTOM_GAMEPAD_LABEL))
 			var items := []
 			for id in bb.PAD_CONTROL_ORDER:
 				items.append([bb.PAD_CONTROLS[id][0], bb.pad_label(id), "Pick the gamepad button this presses.", _bind_show.bind("padbtn", "", id)])
@@ -2428,17 +2801,25 @@ func _bind_show(page: String, hand: String = "", control: String = "", category:
 			_bind_btn(row, "Reset Layout", "", "Back to the standard layout (A=A, bumpers and grips=LB/RB, View=Back, Menu=Start...).", func():
 				bb.reset_pad_map()
 				_bind_show("pad"))
-			_bind_btn(row, "< Back", "", "Back", _bind_show.bind("root"))
+			_bind_btn(row, "< Back", "", "Go back one page.", _bind_show.bind("root"))
 		"padbtn":
-			_bind_header("%s presses: %s" % [bb.PAD_CONTROLS[control][0], bb.pad_label(control)])
+			_bind_header(_presses(bb.PAD_CONTROLS[control][0], bb.pad_label(control)))
 			var items := []
 			for pb in bb.PAD_BUTTONS:
 				var flag: int = pb[1]
-				items.append([pb[0], "", "Press the gamepad's %s." % pb[0], func():
+				items.append([pb[0], "", (Localization.t("Press the gamepad's %s.") % Localization.t(pb[0]) if flag else "This button does nothing."), func():
 					bb.set_pad_button(control, flag)
 					_bind_show("pad")])
+			# Or a key on the PC's keyboard (F8 for a microphone...).
+			items.append(["Keyboard Key...", "", "Press a key on the PC's keyboard instead\n(the rest of the controller stays a gamepad).", _bind_show.bind("padkey", "", control)])
 			_bind_grid(items)
-			_bind_btn(_bind_row(), "< Back", "", "Back", _bind_show.bind("pad"))
+			_bind_back(_bind_show.bind("pad"))
+		"padkey":
+			_bind_header_row(_presses(bb.PAD_CONTROLS[control][0], bb.pad_label(control)),
+				[["< Back", "Go back one page.", _bind_show.bind("padbtn", "", control)]])
+			_bind_key_picker(control, func(code: int):
+				bb.set_pad_key(control, code)
+				_bind_show.call_deferred("pad"))
 		"game":
 			_bind_header("Game Keys (Keyboard+Mouse mode)")
 			var items := []
@@ -2449,15 +2830,15 @@ func _bind_show(page: String, hand: String = "", control: String = "", category:
 			_bind_btn(row, "Reset Game Keys", "", "Back to the default game keys (WASD, Space, R, E, F...).", func():
 				bb.reset_game_keys()
 				_bind_show("game"))
-			_bind_btn(row, "< Back", "", "Back", _bind_show.bind("root"))
+			_bind_btn(row, "< Back", "", "Go back one page.", _bind_show.bind("root"))
 		"gamekey":
-			_bind_header("%s presses: %s" % [bb.GAME_CONTROLS[control][0], bb.game_key_label(control)])
+			_bind_header_row(_presses(bb.GAME_CONTROLS[control][0], bb.game_key_label(control)), [
+				["< Back", "Go back one page.", _bind_show.bind("game")],
+				["None", "This control presses nothing.", func():
+					bb.set_game_key(control, 0)
+					_bind_show("game")],
+			])
 			_bind_key_picker(control)
-			var row := _bind_row()
-			_bind_btn(row, "None", "", "This control presses nothing.", func():
-				bb.set_game_key(control, 0)
-				_bind_show("game"))
-			_bind_btn(row, "< Back", "", "Back", _bind_show.bind("game"))
 		"confirm_reset":
 			_bind_header("Reset what?  (Save a profile first to keep what you have now.)")
 			var row := _bind_row()
@@ -2483,22 +2864,23 @@ func _bind_show(page: String, hand: String = "", control: String = "", category:
 				bb.current_profile = ""
 				bb.save()
 				_bind_show("root"))
+			_widen_translated([row, row2])
 		"profiles":
-			_bind_header("Button Profiles" + ("  (last used: %s)" % bb.current_profile if bb.current_profile != "" else ""))
+			_bind_header(Localization.t("Button Profiles") + (Localization.t("  (last used: %s)") % bb.current_profile if bb.current_profile != "" else ""))
 			var items := []
 			items.append(["+ Save as New", "", "Save the current buttons as a new profile and name it.", func():
 				_after_profile_save = ""
 				_profile_name_text = bb.next_profile_name()
 				_bind_show("name")])
-			items.append([bb.DEFAULT_PROFILE, "", "Nightfall's own buttons, game keys and gamepad layout. Loads at once; your saved profiles stay.", func():
+			items.append([bb.DEFAULT_PROFILE, "", "Nightfall's own buttons, game keys and gamepad layout.\nLoads at once; your saved profiles stay.", func():
 				bb.load_default_profile()
 				_bind_show("root")])
 			for pname in bb.profile_names():
 				items.append([String(pname), "", "Load, update or delete this profile.", _bind_show.bind("profile", "", String(pname))])
 			_bind_grid(items)
-			_bind_btn(_bind_row(), "< Back", "", "Back", _bind_show.bind("root"))
+			_bind_back(_bind_show.bind("root"))
 		"profile":
-			_bind_header("Profile: " + control)
+			_bind_header(Localization.t("Profile: %s") % control)
 			var row := _bind_row()
 			_bind_btn(row, "Load", "", "Use this profile's buttons now.", func():
 				bb.load_profile(control)
@@ -2506,17 +2888,17 @@ func _bind_show(page: String, hand: String = "", control: String = "", category:
 			_bind_btn(row, "Update", "", "Replace this profile with the buttons you have now.", func():
 				bb.save_profile(control)
 				_bind_show("profiles"))
-			_bind_btn(row, "Delete", "", "Delete this profile.", _bind_show.bind("confirm_delete", "", control))
-			_bind_btn(_bind_row(), "< Back", "", "Back", _bind_show.bind("profiles"))
+			_bind_btn(row, Localization.meaning("Delete", "profile"), "", "Delete this profile.", _bind_show.bind("confirm_delete", "", control))
+			_bind_back(_bind_show.bind("profiles"))
 		"confirm_delete":
-			_bind_header("Delete profile \"%s\"?" % control)
+			_bind_header(Localization.t("Delete profile \"%s\"?") % control)
 			var row := _bind_row()
 			_bind_btn(row, "Yes, Delete", "", "Delete it for good.", func():
 				bb.delete_profile(control)
 				_bind_show("profiles"))
 			_bind_btn(row, "Cancel", "", "Keep it.", _bind_show.bind("profile", "", control))
 		"name":
-			_name_label = _bind_header("Name: " + _profile_name_text + "_")
+			_name_label = _bind_header(Localization.t("Name: %s") % (_profile_name_text + "_"))
 			# Four rows of keys, with the editing keys and Save/Cancel in
 			# columns beside them, so the whole page fits above the menu's
 			# status line and grab bar (a fifth row ran into them).
@@ -2555,47 +2937,108 @@ func _bind_show(page: String, hand: String = "", control: String = "", category:
 			_set_button_tooltip(cancel_key, "Don't save.")
 			row.add_child(cancel_key)
 		"confirm_overwrite":
-			_bind_header("\"%s\" already exists. Replace it?" % control)
+			_bind_header(Localization.t("\"%s\" already exists. Replace it?") % control)
 			var row := _bind_row()
 			_bind_btn(row, "Replace", "", "Overwrite it with the current buttons.", func():
 				bb.save_profile(control)
 				_bind_show(_take_after_save()))
 			_bind_btn(row, "Rename", "", "Pick a different name.", _bind_show.bind("name"))
 		"hand":
-			_bind_header(hand_name + "  (trigger = left click, grip = right click)")
+			_bind_chord = false
+			_bind_header(Localization.t("%s  (trigger = left click)") % hand_name)
 			var items := []
 			for c in ButtonBindings.CONTROL_ORDER:
 				if ButtonBindings.CONTROLS[c][1] == hand:
 					items.append([ButtonBindings.CONTROLS[c][0], bb.label_for(c), "Choose what this button does.", _bind_show.bind("category", hand, c)])
+			# The grip is Chord or Right Click; with Chord, its page.
+			var grip_mode: String = bb.grip_mode(hand)
+			items.append(["Grip", ButtonBindings.GRIP_LABELS[grip_mode],
+				"Chord: hold the grip and the other buttons do the jobs you set under Chord.\nRight Click: the grip right-clicks, as the bumper does.", func():
+					bb.set_grip_mode(hand, ButtonBindings.GRIP_RIGHT_CLICK if grip_mode == ButtonBindings.CHORD else ButtonBindings.CHORD)
+					_bind_show("hand", hand)])
+			if grip_mode == ButtonBindings.CHORD:
+				items.append(["Chord", "Grip + Button",
+					"What each button does while the grip is held. A button you don't set does its own job.", _bind_show.bind("chord", hand), CHORD_COLOR])
 			_bind_grid(items, true)
-			_bind_btn(_bind_row(), "< Back", "", "Back", _bind_show.bind("root"))
+			_bind_back(_bind_show.bind("root"))
+		"chord":
+			_bind_chord = true
+			_bind_header(Localization.t("%s: with the grip held (Chord)") % hand_name)
+			var items := []
+			var chorded: Array = [ButtonBindings.trigger_control(hand)]
+			for c in ButtonBindings.CONTROL_ORDER:
+				if ButtonBindings.CONTROLS[c][1] == hand:
+					chorded.append(c)
+			for c in chorded:
+				items.append([ButtonBindings.control_name(c), bb.chord_label(c),
+					Localization.t("Choose what this does while the grip is held.") + ("" if bb.chord_is_set(c) else "\n" + Localization.t("Now: the same as without the grip held.")),
+					_bind_show.bind("category", hand, c), CHORD_COLOR])
+			_bind_grid(items, true, CHORD_COLOR)
+			_bind_back(_bind_show.bind("hand", hand))
 		"category":
-			_bind_header("%s: %s  (now: %s)" % [hand_name, ButtonBindings.CONTROLS[control][0], bb.label_for(control)])
+			var back_page := "chord" if _bind_chord else "hand"
+			if _bind_chord:
+				_bind_header(Localization.t("%s  (now: %s)") % [hand_name + ": " + _bind_control(control), Localization.t(bb.chord_label(control))])
+			else:
+				_bind_header(Localization.t("%s  (now: %s)") % [hand_name + ": " + _bind_control(control), Localization.t(bb.label_for(control))])
 			var items := []
 			items.append(["All", "", "Show every choice.", _bind_show.bind("action", hand, control, "all")])
 			for cat in ButtonBindings.CATEGORIES:
-				items.append([cat[1], "", "Show the " + cat[1] + " choices.", _bind_show.bind("action", hand, control, cat[0])])
-			items.append(["None", "", "This button does nothing.", func():
-				bb.set_binding(control, "none")
-				_bind_show("hand", hand)])
+				items.append([cat[1], "", Localization.t("Show the %s choices.") % Localization.t(cat[1]), _bind_show.bind("action", hand, control, cat[0])])
+			items.append(["None", "", "This button does nothing while the grip is held." if _bind_chord else "This button does nothing.", func():
+				if _bind_chord:
+					bb.set_chord_binding(control, "none")
+				else:
+					bb.set_binding(control, "none")
+				_bind_show(back_page, hand)])
+			# Any key, from the same key picker as the gamepad layout and Game Keys.
+			items.insert(1, ["Keyboard Key...", "", "Press any key on the PC's keyboard: letters, numbers,\nF1 to F12, the Windows key...", _bind_show.bind("deskkey", hand, control)])
+			if _bind_chord:
+				items.append(["Its Own Job", "", "With the grip held, this does what it does without it.", func():
+					bb.clear_chord_binding(control)
+					_bind_show("chord", hand)])
 			_bind_grid(items)
-			_bind_btn(_bind_row(), "< Back", "", "Back", _bind_show.bind("hand", hand))
+			_bind_back(_bind_show.bind(back_page, hand))
+		"deskkey":
+			var done_page := "chord" if _bind_chord else "hand"
+			var now_label: String = bb.chord_label(control) if _bind_chord else bb.label_for(control)
+			_bind_header_row(Localization.t("%s presses: %s") % [hand_name + ": " + _bind_control(control), Localization.t(now_label)],
+				[["< Back", "Go back one page.", _bind_show.bind("category", hand, control)]])
+			_bind_key_picker(control, func(code: int):
+				if _bind_chord:
+					bb.set_chord_binding(control, ButtonBindings.key_action(code))
+				else:
+					bb.set_binding(control, ButtonBindings.key_action(code))
+				_bind_show.call_deferred(done_page, hand))
 		"action":
 			var cat_label := "All" if category == "all" else category
 			for cat in ButtonBindings.CATEGORIES:
 				if cat[0] == category:
 					cat_label = cat[1]
-			_bind_header("%s: %s  -  %s" % [hand_name, ButtonBindings.CONTROLS[control][0], cat_label])
-			var items := []
-			for id in ButtonBindings.ACTIONS:
-				var entry: Array = ButtonBindings.ACTIONS[id]
-				if entry[3] == category or (category == "all" and entry[3] != ""):
-					var mark := " *" if bb.bindings.get(control, "") == id else ""
-					items.append([entry[0] + mark, "", "Use this.", func():
-						bb.set_binding(control, id)
-						_bind_show("hand", hand)])
-			_bind_grid(items)
-			_bind_btn(_bind_row(), "< Back", "", "Back", _bind_show.bind("category", hand, control))
+			_bind_header("%s: %s  -  %s" % [hand_name, _bind_control(control), Localization.t(cat_label)])
+			# Four to a row, wider, so the longer names can be read; a
+			# row per kind of action (ButtonBindings.CATEGORY_ROWS).
+			if category == "macros" and CustomMacros.is_empty():
+				_bind_header("None yet. Make one on the keyboard: Expand > Win > Custom.")
+			for ids in ButtonBindings.category_rows(category):
+				var row := _bind_row()
+				for id in ids:
+					var entry: Array = ButtonBindings.action_entry(id)
+					var now_id: String = bb.chord_action(control) if _bind_chord else String(bb.bindings.get(control, ""))
+					var mark := " *" if now_id == id else ""
+					var b := _bind_btn(row, Localization.t(entry[0]) + mark, "", ButtonBindings.action_tip(id), func():
+						if _bind_chord:
+							bb.set_chord_binding(control, id)
+							_bind_show("chord", hand)
+						else:
+							bb.set_binding(control, id)
+							_bind_show("hand", hand))
+					b.custom_minimum_size.x = ACTION_BTN_WIDTH
+					# Any name someone typed; and in All, four long names side by
+					# side made the whole menu wider than its picture.
+					if category == "all" or id.begins_with(CustomMacros.ACTION_PREFIX):
+						b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_bind_back(_bind_show.bind("category", hand, control), 4)
 	refresh_ui_buttons()
 
 func _build_tab_buttons(parent: HBoxContainer) -> void:
@@ -2682,6 +3125,7 @@ func _build_menu_tab(
 			main.set(field, button)
 			row.add_child(button)
 			if option.get("slider", false):
+				button.set_meta("slider_steps", int(option.get("steps", 20)))
 				_make_slider(button, option)
 				continue
 			if scrollable:
@@ -2696,8 +3140,11 @@ func _build_menu_tab(
 func _build_scroll_page(tab: VBoxContainer, top_margin: int = 12) -> VBoxContainer:
 	tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 24)
-	margin.add_theme_constant_override("margin_right", 24)
+	# The scroll bar at the menu's right edge. It lies over the page (the page
+	# keeps the scroll area's full width), so with no margins either side the
+	# rows are centred on the menu (a left margin pushed them right).
+	margin.add_theme_constant_override("margin_left", 0)
+	margin.add_theme_constant_override("margin_right", 0)
 	margin.add_theme_constant_override("margin_top", top_margin)
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2717,10 +3164,12 @@ func _build_scroll_page(tab: VBoxContainer, top_margin: int = 12) -> VBoxContain
 	# simultaneously changing the same value and rebasing the next gesture.
 	_settings_scroll.scroll_deadzone = 1000000
 	_settings_scroll.follow_focus = false
-	# Under GLES this container's clip rect comes out flipped vertically inside
-	# the menu's SubViewport, cutting off the bottom of the page, so it doesn't
-	# clip; _cull_settings_page() hides whatever is scrolled out of view.
-	_settings_scroll.clip_contents = false
+	# Clips, so rows slide under the page's top edge. Upstream turned this off
+	# because the clip box came out flipped (cutting off the bottom of the page)
+	# where the menu is drawn straight into the headset's picture with OpenGL.
+	# Here the menu is drawn into a picture of its own first (layer_alpha.gd),
+	# and the Frame draws with Vulkan.
+	_settings_scroll.clip_contents = true
 	var bar := _settings_scroll.get_v_scroll_bar()
 	bar.value_changed.connect(func(_value): _cull_settings_page.call_deferred())
 	bar.changed.connect(func(): _cull_settings_page.call_deferred())
@@ -2738,9 +3187,19 @@ func _build_scroll_page(tab: VBoxContainer, top_margin: int = 12) -> VBoxContain
 	_settings_scroll.add_child(content)
 	return content
 
-func _style_scroll_bar(bar: VScrollBar) -> void:
-	bar.custom_minimum_size = Vector2(14, 0)
+## The scroll bar's width to point at; it is drawn narrower (SCROLL_BAR_DRAWN),
+## at the right of that, so it is easier to take hold of than it looks.
+const SCROLL_BAR_W := 28
+const SCROLL_BAR_DRAWN := 14
+## Advanced Settings reaches down to SETTINGS_BOTTOM_MARGIN_PX from the menu's
+## edge, where the menu's rounded corner (32) already cuts in at the sides, so
+## its bar is drawn this much shorter at the bottom.
+const SCROLL_BAR_LIFT := 12
+func _style_scroll_bar(bar: VScrollBar, lift: int = 0) -> void:
+	bar.custom_minimum_size = Vector2(SCROLL_BAR_W, 0)
 	var track := StyleBoxFlat.new()
+	track.expand_margin_left = -float(SCROLL_BAR_W - SCROLL_BAR_DRAWN)
+	track.expand_margin_bottom = -float(lift)
 	track.bg_color = Color(1, 1, 1, 0.04)
 	track.set_corner_radius_all(7)
 	bar.add_theme_stylebox_override("scroll", track)
@@ -2749,6 +3208,8 @@ func _style_scroll_bar(bar: VScrollBar) -> void:
 		var grabber := StyleBoxFlat.new()
 		grabber.bg_color = Color(1, 1, 1, state[1])
 		grabber.set_corner_radius_all(7)
+		grabber.expand_margin_left = -float(SCROLL_BAR_W - SCROLL_BAR_DRAWN)
+		grabber.expand_margin_bottom = -float(lift)
 		bar.add_theme_stylebox_override(state[0], grabber)
 
 func _make_section_title(text: String) -> Label:
@@ -2808,12 +3269,6 @@ var _mute_btn: Button
 func _stream_muted() -> bool:
 	return main.settings != null and main.settings.audio_boost_db <= -60
 
-# The Stream tab's name turns red while muted: that is where Volume lives.
-func _tint_stream_tab() -> void:
-	if _tab_btn_stream == null or not _stream_muted() or main.get("device_is_steam_frame") != true:
-		return
-	_tab_btn_stream.add_theme_color_override("font_color", MUTED_COLOR if _current_tab == 1 else Color(MUTED_COLOR, 0.8))
-
 ## Exit's two looks (normal, hover), kept so its lower-left corner can change.
 var _exit_styles: Array = []
 
@@ -2827,9 +3282,6 @@ func _shape_exit_corner() -> void:
 
 ## Called whenever the stream volume changes.
 func refresh_mute_indicator() -> void:
-	if _tab_btn_stream:
-		_tab_btn_stream.add_theme_color_override("font_color", Color(1, 1, 1, 1.0) if _current_tab == 1 else Color(1, 1, 1, 0.5))
-		_tint_stream_tab()
 	if _mute_btn:
 		var show: bool = _stream_muted() and main.get("device_is_steam_frame") == true
 		if _mute_btn.visible != show:
@@ -2843,12 +3295,124 @@ func refresh_mute_indicator() -> void:
 				main.xr_interaction.populate_ui_buttons(ui_buttons)
 
 ## The menu pages whose option buttons a voice command may press (VoiceMenu).
+## Shows or hides one row of a page with its title and the gap above it, and
+## its buttons (a hidden button is out of voice commands' reach). Advanced
+## Settings > Legacy Options uses it for the Legacy section.
+func set_section_shown(row_name: StringName, shown: bool, page: Control = null) -> void:
+	if page == null:
+		page = _tab_settings
+	if page == null:
+		return
+	var content: Node = page.get_meta("content", page)
+	var row: Node = content.get_node_or_null(NodePath(String(row_name)))
+	if row == null:
+		return
+	row.visible = shown
+	for button in row.get_children():
+		button.visible = shown
+	var i := row.get_index()
+	for k in [i - 1, i - 2]:
+		if k >= 0 and not (content.get_child(k) is HBoxContainer):
+			content.get_child(k).visible = shown
+
 func voice_menu_roots() -> Array:
 	var roots := []
-	for page in [_tab_display, _tab_stream, _tab_control, _tab_ai3d, _tab_picture, _tab_settings]:
+	# Screens too (its Monitors, Virtual and Grid Mode buttons).
+	for page in [_tab_display, _tab_stream, _tab_control, _tab_ai3d, _tab_picture, _tab_monitors, _tab_settings]:
 		if page:
 			roots.append(page)
 	return roots
+
+## Voice commands: the menu, open at a tab or page. False when this build
+## has no such page.
+func open_page_by_voice(page: int) -> bool:
+	var control = {0: _tab_display, 1: _tab_stream, 2: _tab_control, 3: _tab_ai3d, 4: _tab_picture,
+		5: _tab_monitors, SETTINGS_TAB: _tab_settings, BUTTONS_TAB: _tab_buttons}.get(page, null)
+	if page == CONNECTION_PAGE:
+		control = _connection
+	elif page == HEADSET_PAGE:
+		control = _headset if _headset != null and _headset.shown() else null
+	if control == null:
+		return false
+	main.show_menu_in_view()
+	if page in [SETTINGS_TAB, CONNECTION_PAGE, HEADSET_PAGE]:
+		if _current_tab != page:
+			_toggle_page(page)
+	else:
+		switch_tab(page)
+	return true
+
+## Voice commands: Advanced Settings with one of its lists open.
+func open_settings_list_by_voice(which: String) -> void:
+	open_page_by_voice(SETTINGS_TAB)
+	match which:
+		"voice":
+			if _voice_list == null or not _voice_list.visible or _voice_list_language != Localization.current():
+				on_voice_commands_pressed()
+		"licenses":
+			if _licences == null or not _licences.visible:
+				on_licences_pressed()
+		"language":
+			if _language_grid and not _language_grid.get_parent().visible:
+				on_language_pressed()
+	# The page has only just been opened (and scrolled to the top), so its
+	# layout settles over the next frames: scroll to the list after that.
+	for i in 3:
+		await main.get_tree().process_frame
+	match which:
+		"voice":
+			_reveal_voice_list()
+		"licenses":
+			_reveal_licences()
+	_cull_settings_page()
+
+## Logs the Advanced Settings page's width against the room it has, with
+## the widest row, so a row that pushes the page off center shows in the log.
+func _log_settings_width() -> void:
+	if not _settings_scroll or not is_instance_valid(_settings_scroll):
+		return
+	var content := _settings_scroll.get_child(0) as Control
+	var widest := ""
+	var widest_w := 0.0
+	for child in content.get_children():
+		if child is Control and child.visible and child.get_combined_minimum_size().x > widest_w:
+			widest_w = child.get_combined_minimum_size().x
+			widest = child.name
+	main._log("[MENU] Advanced Settings page %d px wide in %d px of room (widest: %s, %d px)" % [content.size.x, _settings_scroll.size.x, widest, widest_w])
+
+## Voice commands on the Screens tab: Apply, Save, and the layout cards
+## ("next layout", "layout 2"). Returns the popup text.
+func voice_screens_action(id: String, n: int) -> String:
+	if main._ui_apply_preset_btn == null:
+		return ""
+	update_monitor_tab()
+	match id:
+		"layout_apply", "layout_save":
+			var button: Button = main._ui_apply_preset_btn if id == "layout_apply" else main._ui_save_preset_btn
+			if button.disabled:
+				return Localization.t("The PC's streaming host doesn't offer its monitors to choose from.")
+			if id == "layout_apply":
+				_on_apply_preset_pressed()
+				return Localization.t("Screen layout applied.")
+			_on_save_preset_pressed()
+			return Localization.t("Screen layout saved.")
+	var cards: Array = []
+	for card in _preset_row.get_children():
+		if card is Button:
+			cards.append(card)
+	if cards.is_empty():
+		return Localization.t("No layouts for this many screens.")
+	var at := -1
+	for i in cards.size():
+		if String(cards[i].get_meta(&"preset_id", "")) == String(main._staged_preset_id):
+			at = i
+	var pick := (at + 1) % cards.size() if id == "layout_next" else n - 1
+	if pick < 0 or pick >= cards.size():
+		return Localization.t("There are %d layouts for this many screens.") % cards.size()
+	if cards[pick].disabled:
+		return Localization.t("The PC's streaming host doesn't offer its monitors to choose from.")
+	cards[pick].button_down.emit()
+	return Localization.t("Layout %d of %d.") % [pick + 1, cards.size()]
 
 ## Presses a menu option button the way a click does (voice commands). Most
 ## act when pressed down; the ones on scrolling pages act on release.
@@ -3054,6 +3618,13 @@ func set_slider_value(btn: Button, value: int, text: String = "", alert: bool = 
 		fill.color = SLIDER_ALERT_COLOR if alert else SLIDER_FILL_COLOR
 	_layout_slider(btn)
 
+## Colors: the bar's fill in `c` (call after set_slider_value, which
+## puts the usual blue back).
+func set_slider_fill(btn: Button, c: Color) -> void:
+	var fill := btn.get_node_or_null("SliderFill") as ColorRect if btn else null
+	if fill:
+		fill.color = Color(c.r, c.g, c.b, 0.95)
+
 ## Turns a button made with make_option_btn() into a slider with `steps`
 ## positions above zero (the menu schema's sliders have 20: 5% apart).
 ## `detent` (0-100, the bar's fill) marks the default value, which is easier to land on.
@@ -3124,7 +3695,7 @@ func update_option_btn(btn: Button, value: String):
 	# tooltip, so the tooltip is the one for the choice now showing. Set here,
 	# before the early return below, because the menu is built before it is
 	# known whether this build can make depth on the headset (which left the
-	# tooltip saying "made by Nightfall Meteor on your PC" for every choice).
+	# tooltip saying "made by Nightfall Frame Meteor on your PC" for every choice).
 	# (Asked for by name: the menu tests drive this with a stand-in for main
 	# that has neither property.)
 	if main.get("device_is_steam_frame") == true and btn == main.get("_ui_3d_btn"):
@@ -3136,7 +3707,7 @@ func update_option_btn(btn: Button, value: String):
 		_set_button_tooltip(btn, MenuSchema.LOGGING_TIPS[value])
 	if main.get("device_is_steam_frame") == true and btn == main.get("_ui_head_lock_btn") and MenuSchema.HEAD_LOCK_TIPS.has(value):
 		_set_button_tooltip(btn, MenuSchema.HEAD_LOCK_TIPS[value])
-	# Stream Link's three choices likewise.
+	# Stream Connection's three choices likewise.
 	if main.get("device_is_steam_frame") == true and btn == main.get("_ui_second_link_btn"):
 		var link_choice := FrameSecondLink.MODE_LABELS.find(value)
 		if link_choice >= 0:
@@ -3160,16 +3731,25 @@ func update_ctrl_mode_btn():
 
 # The menu title also says when a Game Controller mode is on (the VR cursor,
 # clicks and custom buttons are all handed to the game then).
+static func _page_title(tab: int) -> String:
+	match tab:
+		SETTINGS_TAB: return "Advanced Settings"
+		PCVR_PAGE: return "PCVR Settings"
+		CONNECTION_PAGE: return "Connection"
+		HEADSET_PAGE: return "Headset"
+		COLOR_PAGE: return ColorPickerPage.TITLES[ColorPickerPage.kind]
+	return ""
+
 func update_brand_label() -> void:
 	if not _brand_label:
 		return
-	if _current_tab == SETTINGS_TAB or _current_tab == PCVR_PAGE:
-		_brand_label.text = "PCVR Settings" if _current_tab == PCVR_PAGE else "Advanced Settings"
+	if _page_title(_current_tab) != "":
+		_brand_label.text = _page_title(_current_tab)
 		_brand_label.add_theme_color_override("font_color", Color(1, 1, 1, 1))
 		return
 	var cm = main.controller_mapper
 	if cm and cm.is_active():
-		_brand_label.text = "Nightfall  -  %s Mode Active" % ("Keyboard+Mouse" if cm.ctrl_type == 2 else "Gamepad")
+		_brand_label.text = Localization.t("Nightfall  -  %s Mode Active") % Localization.t("Keyboard+Mouse" if cm.ctrl_type == 2 else "Gamepad")
 		_brand_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.25, 1))
 	else:
 		_brand_label.text = "Nightfall"

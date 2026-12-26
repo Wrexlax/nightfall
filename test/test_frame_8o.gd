@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Steam Frame 8o: Stream Link with the original Meteor's multipath (0.9.1 on),
+# Steam Frame 8o: Stream Connection with the original Meteor's multipath (0.9.1 on),
 # which has no list of fixes to say so in and takes only plain pings.
 
 const PC := "192.0.2.10"
@@ -35,7 +35,7 @@ func _init() -> void:
 	assert(not StreamManager.speaks_plain_second_link(_meteor("0.9.0-sf15", ours)))
 	assert(not StreamManager.speaks_plain_second_link(_meteor("0.9.1-sf1", ours)))
 	assert(StreamManager.offers_second_link(_meteor("0.9.1-sf1", ours), PC))
-	# This port's Meteor from before Stream Link (sf1, sf2).
+	# This port's Meteor from before Stream Connection (sf1, sf2).
 	assert(not StreamManager.offers_second_link(_meteor("0.9.0-sf2", ["quiet-flows", "mic-stereo"]), PC))
 
 	# Sound through Meteor: the original has the quiet-flows fix from 0.9.1,

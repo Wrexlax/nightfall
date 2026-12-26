@@ -13,6 +13,7 @@ STEAM_CEF_PORT changes the port. The installer (packaging/install.sh), the flat 
 a stream and tools/frame-deploy.sh drive Steam through this; tools/probe/doctor.py runs --probe.
 
 Moonlight XR Native. GPLv3.
+Changed in Nightfall for Steam Frame (2026-11-19): the connection is closed with a WebSocket close frame.
 """
 import base64, json, os, socket, struct, sys, urllib.request
 
@@ -71,6 +72,18 @@ class WS:
             raise ConnectionError(head.decode(errors="replace"))
 
     def close(self):
+        # Nightfall for Steam Frame: say goodbye first (a masked close
+        # frame, status 1000) and give Steam a moment to answer, where the
+        # original dropped the connection.
+        try:
+            mask = os.urandom(4)
+            body = struct.pack(">H", 1000)
+            self.s.sendall(bytes([0x88, 0x80 | len(body)]) + mask
+                           + bytes(b ^ mask[i % 4] for i, b in enumerate(body)))
+            self.s.settimeout(1.0)
+            self.s.recv(64)
+        except OSError:
+            pass
         try:
             self.s.close()
         except OSError:

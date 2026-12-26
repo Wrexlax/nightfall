@@ -72,6 +72,21 @@ static bool supports_android_hardware_buffer_import(RenderingDevice *rendering_d
 
 StreamConnection *StreamConnection::active_instance_ = nullptr;
 
+
+namespace {
+int64_t _steady_ms() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+// No video for this long: ask the host for a keyframe (a static desktop may
+// legitimately send nothing, but a live host always answers an IDR request).
+constexpr int64_t kStallIdrMs = 2000;
+// Still nothing this long after the request: the video path is dead (e.g. a
+// proxy such as Meteor restarted and the host keeps sending to its old port),
+// so end the session and let auto-reconnect start a fresh one.
+constexpr int64_t kStallReconnectMs = 3000;
+} // namespace
+
 StreamConnection::StreamConnection() {
     decoder_.instantiate();
     uploader_.instantiate();
@@ -97,6 +112,14 @@ StreamConnection::StreamConnection() {
 
 StreamConnection::~StreamConnection() {
     stop();
+    // Steam Frame: with Godot's separate render thread, anything this
+    // object queued with call_on_render_thread runs later on that thread;
+    // let it finish before this object goes (see ~TextureUploader).
+    if (RenderingServer *rs = RenderingServer::get_singleton()) {
+        if (!rs->is_on_render_thread()) {
+            rs->force_sync();
+        }
+    }
 #ifdef __ANDROID__
     RenderingDevice *rd = RenderingServer::get_singleton()
         ? RenderingServer::get_singleton()->get_rendering_device() : nullptr;
@@ -847,10 +870,11 @@ int StreamConnection::_cb_decoder_setup(int videoFormat, int width, int height, 
         const char *force_ff = getenv("NIGHTFALL_FFMPEG_DECODE");
         const bool h265 = (videoFormat & VIDEO_FORMAT_MASK_H265) != 0;
         const bool h264 = (videoFormat & VIDEO_FORMAT_MASK_H264) != 0;
-        if ((h264 || h265) && !(force_ff && *force_ff == '1')) {
+        const bool av1 = (videoFormat & VIDEO_FORMAT_MASK_AV1) != 0;
+        if ((h264 || h265 || av1) && !(force_ff && *force_ff == '1')) {
             mlxr_vdec_config cfg;
             mlxr_vdec_config_defaults(&cfg);
-            cfg.codec = h265 ? MLXR_CODEC_HEVC : MLXR_CODEC_H264;
+            cfg.codec = av1 ? MLXR_CODEC_AV1 : h265 ? MLXR_CODEC_HEVC : MLXR_CODEC_H264;
             cfg.width_hint = (uint32_t)width;
             cfg.height_hint = (uint32_t)height;
             cfg.ubwc = false;
@@ -865,7 +889,7 @@ int StreamConnection::_cb_decoder_setup(int videoFormat, int width, int height, 
                 self->vdec_width_.store(width);
                 self->vdec_height_.store(height);
                 self->use_vdec_.store(true);
-                NF_LOG("StreamConnection", "Steam Frame V4L2 decoder opened (%s %dx%d)", h265 ? "HEVC" : "H264", width, height);
+                NF_LOG("StreamConnection", "Steam Frame V4L2 decoder opened (%s %dx%d)", av1 ? "AV1" : h265 ? "HEVC" : "H264", width, height);
                 self->uploader_->setup(width, height, AV_PIX_FMT_NV12, (int)AVCOL_SPC_BT709, (int)AVCOL_RANGE_UNSPECIFIED);
                 self->decoder_ready_.store(true);
                 return 0;
@@ -983,6 +1007,7 @@ void StreamConnection::_cb_decoder_cleanup() {
 int StreamConnection::_cb_submit_decode_unit(PDECODE_UNIT decodeUnit) {
     auto *self = active_instance_;
     if (!self || !self->accepting_decode_units_.load()) return DR_OK;
+    self->last_decode_unit_ms_.store(_steady_ms());
 
     if (++self->session_submit_count_ <= 3) {
         NF_LOG("StreamConnection", "Submit DU #%u: size=%d type=%d frame=%d connection_ready=%d",
@@ -1051,6 +1076,7 @@ int StreamConnection::_cb_submit_decode_unit(PDECODE_UNIT decodeUnit) {
             const int gap = decodeUnit->frameNumber - stats.last_frame_number - 1;
             if (gap > 0) {
                 stats.network_lost_frames += (uint64_t)gap;
+                self->network_frames_lost_.fetch_add(gap);
                 stats.total_frames += (uint64_t)gap;
             }
         }
@@ -1075,7 +1101,7 @@ int StreamConnection::_cb_submit_decode_unit(PDECODE_UNIT decodeUnit) {
     queued_unit.is_idr = decodeUnit->frameType == FRAME_TYPE_IDR;
     queued_unit.frame_number = decodeUnit->frameNumber;
     queued_unit.presentation_time_us = decodeUnit->presentationTimeUs;
-    self->_remember_frame_pts(pkt->pts, decodeUnit->frameNumber);
+    self->_remember_frame_pts(pkt->pts, decodeUnit->frameNumber, (int64_t)decodeUnit->presentationTimeUs);
 
     DecodeUnitQueue::PushResult enqueue_result;
     {
@@ -1292,6 +1318,47 @@ int StreamConnection::_resolve_frame_transfer(AVFrame *frame) const {
     return 0;
 }
 
+void StreamConnection::_stall_watchdog_func() {
+    int64_t idr_requested_at = 0;
+    std::unique_lock<std::mutex> lock(stall_mutex_);
+    while (!stall_stop_) {
+        stall_cv_.wait_for(lock, std::chrono::milliseconds(250));
+        if (stall_stop_) break;
+        if (!is_streaming_.load() || stop_requested_.load() || local_capture_mode_) continue;
+        const int64_t last = last_decode_unit_ms_.load();
+        if (last == 0) continue; // before the first frame: moonlight-common-c watches that
+        const int64_t now = _steady_ms();
+        if (idr_requested_at == 0) {
+            if (now - last >= kStallIdrMs) {
+                NF_LOG("StreamConnection", "No video for %lld ms; requesting a keyframe", (long long)(now - last));
+                LiRequestIdrFrame();
+                idr_requested_at = now;
+            }
+        } else if (last > idr_requested_at) {
+            NF_LOG("StreamConnection", "Video resumed %lld ms after the keyframe request", (long long)(last - idr_requested_at));
+            idr_requested_at = 0;
+        } else if (now - idr_requested_at >= kStallReconnectMs) {
+            NF_LOG("StreamConnection", "Video stalled for %lld ms despite a keyframe request; reconnecting", (long long)(now - last));
+            is_streaming_.store(false);
+            queue_cv_.notify_all();
+            call_deferred("emit_signal", "stream_terminated", (int)ML_ERROR_NO_VIDEO_TRAFFIC,
+                          String("No video from the host (stalled)"));
+            break;
+        }
+    }
+}
+
+void StreamConnection::_stop_stall_watchdog() {
+    {
+        std::lock_guard<std::mutex> lock(stall_mutex_);
+        stall_stop_ = true;
+    }
+    stall_cv_.notify_all();
+    if (stall_thread_.joinable() && stall_thread_.get_id() != std::this_thread::get_id()) {
+        stall_thread_.join();
+    }
+}
+
 void StreamConnection::_connection_thread_func() {
     DECODER_RENDERER_CALLBACKS drCallbacks{};
     LiInitializeVideoCallbacks(&drCallbacks);
@@ -1329,9 +1396,32 @@ void StreamConnection::_connection_thread_func() {
     // In local capture mode, skip audio entirely - audio is already on the machine
     PAUDIO_RENDERER_CALLBACKS arPtr = local_capture_mode_ ? nullptr : &arCallbacks;
 
+    // Steam Frame: keep Wi-Fi scans on the stream's channels while it runs
+    // (no-op where SteamOS's softapmanager isn't there). The other interfaces
+    // on the same radio, the wireless adapter's link among them, are added
+    // by the guard itself, so a second link found later is covered too.
+    if (!local_capture_mode_ && scan_guard_wanted_.load()) {
+        std::string second;
+        {
+            std::lock_guard<std::mutex> lock(second_link_mutex_);
+            second = second_link_address_;
+        }
+        scan_guard_.start({host_address_std_, second});
+    }
     int ret = LiStartConnection(&server_info_, &stream_config_, &clCallbacks, &drCallbacks, arPtr, nullptr, 0, nullptr, 0);
 
+    if (ret == 0) {
+        {
+            std::lock_guard<std::mutex> lock(stall_mutex_);
+            stall_stop_ = false;
+        }
+        last_decode_unit_ms_.store(0);
+        if (stall_thread_.joinable()) stall_thread_.join();
+        stall_thread_ = std::thread(&StreamConnection::_stall_watchdog_func, this);
+    }
+
     if (ret != 0) {
+        scan_guard_.stop();
         is_streaming_.store(false);
         queue_cv_.notify_all();
         call_deferred("emit_signal", "stream_terminated", ret, get_error_string(ret));
@@ -1451,6 +1541,7 @@ void StreamConnection::_vdec_process(const uint8_t *data, int size, int64_t pts,
             current_color_transfer_ = 0;
             uploader_->update_colorspace((int)AVCOL_SPC_BT709, (int)AVCOL_RANGE_UNSPECIFIED, 0);
         }
+        uploader_->set_next_frame_pc_time(_pc_time_for(f.pts)); // Smooth Video
         if (!uploader_->update_from_nv12_strided(w, h, y, y_pitch, uv, uv_pitch)) {
             const size_t ys = (size_t)w * h, uvs = (size_t)w * (h / 2);
             vdec_pack_.resize(ys + uvs);
@@ -2162,7 +2253,9 @@ void StreamConnection::start(const String &host, const Dictionary &server_info, 
         queue_cv_.notify_all();
         LiInterruptConnection();
         connection_thread_.join();
+        _stop_stall_watchdog();
         LiStopConnection();
+        scan_guard_.stop();
     }
 
     if (decode_thread_.joinable()) {
@@ -2266,8 +2359,10 @@ void StreamConnection::stop() {
     if (connection_thread_.joinable()) {
         connection_thread_.join();
     }
+    _stop_stall_watchdog();
 
     LiStopConnection();
+    scan_guard_.stop();
 
     if (decode_thread_.joinable()) {
         decode_thread_.join();
@@ -2307,7 +2402,17 @@ bool StreamConnection::get_local_capture_mode() const {
     return local_capture_mode_;
 }
 
+#if defined(NIGHTFALL_PLATFORM_steamos)
+static bool frame_v4l2_av1() {
+    static const bool ok = mlxr_vdec_codec_supported(nullptr, MLXR_CODEC_AV1);
+    return ok;
+}
+#endif
+
 int StreamConnection::probe_video_format(int codec_preference, bool disable_hw) {
+#if defined(NIGHTFALL_PLATFORM_steamos)
+    if (codec_preference == FfmpegDecoder::CODEC_FAMILY_AV1 && frame_v4l2_av1()) return VIDEO_FORMAT_AV1_MAIN8;
+#endif
     if (!decoder_.is_valid()) return VIDEO_FORMAT_MASK_H264;
     return decoder_->probe_video_format(codec_preference, disable_hw);
 }
@@ -2329,6 +2434,9 @@ Dictionary StreamConnection::probe_all_video_formats() {
 
     int av1_mask = decoder_->probe_video_format(FfmpegDecoder::CODEC_FAMILY_AV1, false);
     result["av1"] = (av1_mask & VIDEO_FORMAT_MASK_AV1) != 0;
+#if defined(NIGHTFALL_PLATFORM_steamos)
+    if (frame_v4l2_av1()) result["av1"] = true;
+#endif
 
     result["raw"] = true;
     return result;
@@ -2365,6 +2473,10 @@ Ref<DepthBridge> StreamConnection::get_depth_bridge() const {
     return depth_bridge_;
 }
 
+int StreamConnection::get_network_frames_lost() const {
+    return network_frames_lost_.load();
+}
+
 int StreamConnection::get_frames_dropped() const {
     return frames_dropped_.load();
 }
@@ -2377,11 +2489,22 @@ int StreamConnection::get_presented_frame_number() const {
     return presented_frame_number_.load();
 }
 
-void StreamConnection::_remember_frame_pts(int64_t pts, int frame_number) {
+void StreamConnection::_remember_frame_pts(int64_t pts, int frame_number, int64_t pc_us) {
     std::lock_guard<std::mutex> lock(frame_pts_mutex_);
     frame_pts_[frame_pts_next_] = pts;
     frame_pts_numbers_[frame_pts_next_] = frame_number;
+    frame_pc_us_[frame_pts_next_] = pc_us;
     frame_pts_next_ = (frame_pts_next_ + 1) % kFramePtsSlots;
+}
+
+// The PC's presentation time of the frame with this pts (0 if gone).
+int64_t StreamConnection::_pc_time_for(int64_t pts) {
+    std::lock_guard<std::mutex> lock(frame_pts_mutex_);
+    for (int i = 1; i <= kFramePtsSlots; i++) {
+        const int slot = (frame_pts_next_ - i + kFramePtsSlots) % kFramePtsSlots;
+        if (frame_pts_[slot] == pts) return frame_pc_us_[slot];
+    }
+    return 0;
 }
 
 int StreamConnection::get_decode_queue_size() const {
@@ -2403,6 +2526,10 @@ int StreamConnection::get_network_latency_ms() const {
 }
 
 void StreamConnection::set_second_link(const String &address) {
+    {
+        std::lock_guard<std::mutex> lock(second_link_mutex_);
+        second_link_address_ = address.utf8().get_data();
+    }
 #ifdef NIGHTFALL_SECOND_LINK
     LiSetSecondLink(address.utf8().get_data());
 #else
@@ -2430,13 +2557,34 @@ void StreamConnection::set_second_link_control(bool enabled) {
 // A keyframe on request. The stream library asks for one by itself when the
 // client's own decoder needs it; this is for a need the client can't see.
 // Meteor's host depth decodes the same video on the PC and can only start at
-// a keyframe, so after "Host depth" was switched back on during a stream it
-// produced nothing until the client happened to ask for its own reasons
-// (2026-11-17 log: 12.5 minutes).
+// a keyframe, so after "Host depth" is switched back on during a stream it
+// would produce nothing until the client happened to ask for its own reasons,
+// which can take many minutes.
 bool StreamConnection::request_keyframe() {
     if (!is_streaming_.load()) return false;
     LiRequestIdrFrame();
     return true;
+}
+
+void StreamConnection::set_scan_guard_wanted(bool wanted) {
+    scan_guard_wanted_.store(wanted);
+    if (!wanted) scan_guard_.stop();
+}
+
+void StreamConnection::set_scan_guard_hold(bool hold) {
+    // Letting go works without a stream too: a stream that was lost leaves the
+    // hold on until the next one starts.
+    if (!hold) {
+        scan_guard_.stop();
+        return;
+    }
+    if (local_capture_mode_ || !scan_guard_wanted_.load() || !is_streaming_.load()) return;
+    std::string second;
+    {
+        std::lock_guard<std::mutex> lock(second_link_mutex_);
+        second = second_link_address_;
+    }
+    scan_guard_.start({host_address_std_, second});
 }
 
 void StreamConnection::set_second_link_watch(bool enabled) {
@@ -2475,6 +2623,9 @@ Dictionary StreamConnection::get_second_link_stats() const {
     // The control stream's datagrams over each link (LiSetSecondLinkControl).
     d["control_first"] = (int64_t)stats.controlFirstLink;
     d["control_second"] = (int64_t)stats.controlSecondLink;
+    // Sending over the second link paused because nothing comes over it.
+    d["quiet"] = stats.quiet != 0;
+    d["quiets"] = (int64_t)stats.quiets;
 #endif
     return d;
 }
@@ -2486,6 +2637,7 @@ void StreamConnection::_reset_performance_stats() {
         std::chrono::steady_clock::now().time_since_epoch()).count();
     frames_decoded_.store(0);
     frames_dropped_.store(0);
+    network_frames_lost_.store(0);
     last_frame_latency_us_.store(0);
     presented_frame_number_.store(0);
 }
@@ -2661,6 +2813,7 @@ void StreamConnection::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_input_bridge"), &StreamConnection::get_input_bridge);
     ClassDB::bind_method(D_METHOD("get_depth_bridge"), &StreamConnection::get_depth_bridge);
     ClassDB::bind_method(D_METHOD("get_frames_dropped"), &StreamConnection::get_frames_dropped);
+    ClassDB::bind_method(D_METHOD("get_network_frames_lost"), &StreamConnection::get_network_frames_lost);
     ClassDB::bind_method(D_METHOD("get_frames_decoded"), &StreamConnection::get_frames_decoded);
     ClassDB::bind_method(D_METHOD("get_presented_frame_number"), &StreamConnection::get_presented_frame_number);
     ClassDB::bind_method(D_METHOD("get_decode_queue_size"), &StreamConnection::get_decode_queue_size);
@@ -2670,6 +2823,8 @@ void StreamConnection::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_second_link_stats"), &StreamConnection::get_second_link_stats);
     ClassDB::bind_method(D_METHOD("set_second_link_choice", "choice", "rev"), &StreamConnection::set_second_link_choice);
     ClassDB::bind_method(D_METHOD("set_second_link_watch", "enabled"), &StreamConnection::set_second_link_watch);
+    ClassDB::bind_method(D_METHOD("set_scan_guard_hold", "hold"), &StreamConnection::set_scan_guard_hold);
+    ClassDB::bind_method(D_METHOD("set_scan_guard_wanted", "wanted"), &StreamConnection::set_scan_guard_wanted);
     ClassDB::bind_method(D_METHOD("request_keyframe"), &StreamConnection::request_keyframe);
     ClassDB::bind_method(D_METHOD("set_second_link_control", "enabled"), &StreamConnection::set_second_link_control);
     ClassDB::bind_method(D_METHOD("take_performance_stats"), &StreamConnection::take_performance_stats);

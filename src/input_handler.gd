@@ -32,6 +32,11 @@ var _BTN_MAP = {
 const ARRIVAL_BUTTON_FLAGS := 0x1000 | 0x2000 | 0x4000 | 0x8000 | 0x0001 | 0x0002 | 0x0004 \
 	| 0x0008 | 0x0100 | 0x0200 | 0x0010 | 0x0020 | 0x0040 | 0x0080 | 0x0400
 const ARRIVAL_CAPABILITIES := 0x01 | 0x02
+# moonlight-common-c LI_CCAP_ACCEL / LI_CCAP_GYRO and LI_MOTION_TYPE_*.
+const CAP_ACCEL := 0x10
+const CAP_GYRO := 0x20
+const MOTION_TYPE_ACCEL := 0x01
+const MOTION_TYPE_GYRO := 0x02
 
 const JOY_BUTTON_NAMES := ["a", "b", "x", "y", "back", "guide", "start", "leftstick",
 	"rightstick", "leftshoulder", "rightshoulder", "dpup", "dpdown", "dpleft", "dpright",
@@ -95,7 +100,8 @@ func handle_input(event: InputEvent):
 			var action = 7 if event.pressed else 8
 			send_stream_mouse_button(action, event.button_index)
 		elif event is InputEventKey:
-			send_stream_key(event.keycode, 3 if event.pressed else 4)
+			if _clipboard_key(event): return
+			send_stream_key(stream_code_of(event), 3 if event.pressed else 4, _from_keyboard(event))
 		elif event is InputEventJoypadButton or event is InputEventJoypadMotion:
 			_handle_pad_event(event)
 		return
@@ -107,6 +113,8 @@ func handle_input(event: InputEvent):
 
 	if event is InputEventKey and main.ui_viewport.gui_get_focus_owner():
 		main.ui_viewport.push_input(event)
+		if main.has_method("wake_menu_picture"):
+			main.wake_menu_picture()
 		return
 
 	if main.is_streaming:
@@ -121,13 +129,117 @@ func handle_input(event: InputEvent):
 			return
 
 		if event is InputEventKey:
-			send_stream_key(event.keycode, 3 if event.pressed else 4)
+			if _clipboard_key(event): return
+			send_stream_key(stream_code_of(event), 3 if event.pressed else 4, _from_keyboard(event))
 
-func send_stream_key(code: int, action: int) -> void:
+# Ctrl+C, Ctrl+X and Ctrl+V from a keyboard during a stream go through
+# clipboard sharing (ClipboardSharing), which presses them on the PC. Their
+# releases are kept back too, as the presses were.
+var _clipboard_keys: Dictionary = {}
+const CLIPBOARD_KEYS := {KEY_C: "copy", KEY_X: "cut", KEY_V: "paste"}
+
+func _clipboard_key(event: InputEventKey) -> bool:
+	if _clipboard_keys.has(event.keycode):
+		if not event.pressed: _clipboard_keys.erase(event.keycode)
+		return true
+	if not event.pressed or event.echo or not event.ctrl_pressed or event.alt_pressed or event.meta_pressed \
+			or not CLIPBOARD_KEYS.has(event.keycode) or main.get("clipboard_sharing") == null:
+		return false
+	_clipboard_keys[event.keycode] = true
+	main.clipboard_sharing.perform(CLIPBOARD_KEYS[event.keycode], _press_edit_keys.bind(event.keycode))
+	return true
+
+func _press_edit_keys(code: int) -> void:
+	var held := _forwarded_keys.has(KEY_CTRL) or _forwarded_keys.has(KEY_CTRL | VirtualKeyboard.RIGHT_SIDE_KEY)
+	if not held: send_stream_key(KEY_CTRL, 3)
+	send_stream_key(code, 3)
+	send_stream_key(code, 4)
+	if not held: send_stream_key(KEY_CTRL, 4)
+
+## A keyboard's right-hand Shift, Ctrl or Alt goes to the PC as the
+## right-hand key (VirtualKeyboard.RIGHT_SIDE_KEY marks it for the stream
+## library), not as the left one.
+static func stream_code_of(event: InputEventKey) -> int:
+	if event.location == KEY_LOCATION_RIGHT and event.keycode in [KEY_SHIFT, KEY_CTRL, KEY_ALT]:
+		return event.keycode | VirtualKeyboard.RIGHT_SIDE_KEY
+	return event.keycode
+
+func send_stream_key(code: int, action: int, source := "Nightfall") -> void:
 	if action == 3 and desktop_input_blocked(): return
 	if action == 3: _forwarded_keys[code] = true
 	elif action == 4: _forwarded_keys.erase(code)
+	_key_source_now = source
 	main.stream_backend.send_keyboard_event(code, action, 0)
+	_key_source_now = "Nightfall"
+
+# A watch on the keys sent to the PC, for finding keys that reach the PC
+# with nothing pressed in Nightfall. Once a second (second_tick): a burst of key presses, or a key held
+# down for KEY_HELD_LOG_MSEC, is logged with where it came from. Letters and
+# numbers are never named.
+const KEY_BURST_PER_SECOND := 20
+const KEY_HELD_LOG_MSEC := 5000
+var _key_down_at := {}
+var _key_from := {}
+var _key_held_logged := {}
+var _keys_this_second := 0
+var _keyboard_keys_this_second := 0
+var _repeats_this_second := 0
+var _keyboard_seen := false
+
+var _key_source_now := "Nightfall"
+
+func note_key(code: int, action: int) -> void:
+	var source := _key_source_now
+	if action == 3:
+		_keys_this_second += 1
+		if source != "Nightfall":
+			_keyboard_keys_this_second += 1
+		if _key_down_at.has(code):
+			_repeats_this_second += 1
+		else:
+			_key_down_at[code] = Time.get_ticks_msec()
+			_key_from[code] = source
+	elif action == 4:
+		_key_down_at.erase(code)
+		_key_from.erase(code)
+		_key_held_logged.erase(code)
+
+## A key's name for the log; letters, numbers and symbols are not named.
+static func key_log_name(code: int) -> String:
+	var bare := code & ~VirtualKeyboard.RIGHT_SIDE_KEY
+	var side := "Right " if code & VirtualKeyboard.RIGHT_SIDE_KEY else ""
+	if bare in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE, KEY_TAB, KEY_BACKSPACE, KEY_DELETE,
+			KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT,
+			KEY_HOME, KEY_END, KEY_PAGEUP, KEY_PAGEDOWN, KEY_INSERT] or (bare >= KEY_F1 and bare <= KEY_F12):
+		return side + OS.get_keycode_string(bare)
+	return "a letter, number or symbol key"
+
+## Called once a second (Steam Frame).
+func second_tick() -> void:
+	if _keys_this_second >= KEY_BURST_PER_SECOND:
+		main._log("[KEYS] %d key presses sent to the PC in the last second (%d from a keyboard Nightfall sees, %d repeats of a key already down)" % [
+			_keys_this_second, _keyboard_keys_this_second, _repeats_this_second])
+	_keys_this_second = 0
+	_keyboard_keys_this_second = 0
+	_repeats_this_second = 0
+	var now := Time.get_ticks_msec()
+	for code in _key_down_at:
+		if _key_held_logged.has(code) or now - int(_key_down_at[code]) < KEY_HELD_LOG_MSEC:
+			continue
+		# Shift, Ctrl and Alt are held on purpose by the keyboard's lock.
+		if _key_from.get(code, "") == "Nightfall" and (code & ~VirtualKeyboard.RIGHT_SIDE_KEY) in [KEY_SHIFT, KEY_CTRL, KEY_ALT]:
+			continue
+		_key_held_logged[code] = true
+		main._log("[KEYS] %s has been held down on the PC for %d s (from %s)" % [
+			key_log_name(code), int((now - int(_key_down_at[code])) / 1000.0), _key_from.get(code, "?")])
+
+## Keys a keyboard Nightfall sees (a real one, or one Steam pretends to be)
+## sends; says so once a session, with the device.
+func _from_keyboard(event: InputEventKey) -> String:
+	if not _keyboard_seen and main.device_is_steam_frame:
+		_keyboard_seen = true
+		main._log("[KEYS] a keyboard Nightfall sees is typing (device %d, %s)" % [event.device, key_log_name(event.keycode)])
+	return "a keyboard Nightfall sees"
 
 func send_stream_mouse_button(action: int, button: int) -> void:
 	if action == 7 and desktop_input_blocked(): return
@@ -142,6 +254,9 @@ func release_host_inputs() -> void:
 		neutral_host_gamepads()
 	_forwarded_keys.clear()
 	_forwarded_mouse_buttons.clear()
+	_key_down_at.clear()
+	_key_from.clear()
+	_key_held_logged.clear()
 
 func desktop_input_blocked() -> bool:
 	var handover = main.get("pcvr_handover")
@@ -179,7 +294,7 @@ func neutral_host_gamepads() -> void:
 # first if it is new this session. key: a Godot device ID, or
 # GamepadSlots.QUEST_PAD for the Quest-controller PAD mode.
 func send_pad_state(key: int, ctype: int, buttons: int, lt: int, rt: int,
-		lx: int, ly: int, rx: int, ry: int) -> void:
+		lx: int, ly: int, rx: int, ry: int, capabilities: int = ARRIVAL_CAPABILITIES) -> void:
 	if desktop_input_blocked(): return
 	var focused_browser = main.screen_sources.focused_browser() if main.get("screen_sources") != null else main.browser_prototype
 	if focused_browser != null and focused_browser.active:
@@ -194,11 +309,29 @@ func send_pad_state(key: int, ctype: int, buttons: int, lt: int, rt: int,
 		return
 	if is_new:
 		main.stream_backend.send_controller_arrival(slot, gamepads.active_mask(), ctype,
-			ARRIVAL_BUTTON_FLAGS, ARRIVAL_CAPABILITIES)
+			ARRIVAL_BUTTON_FLAGS, capabilities)
 		main._log("[PAD] %s -> host controller %d (type %d)" % [
 			"Quest controllers" if key == GamepadSlots.QUEST_PAD else "pad %d" % key, slot, ctype])
 	main.stream_backend.send_multi_controller_event(slot, gamepads.active_mask(), buttons,
 		clampi(lt, 0, 255), clampi(rt, 0, 255), lx, ly, rx, ry)
+
+## Gyro (deg/s) and accelerometer (m/s^2) for a source's host controller that
+## was announced with LI_CCAP_GYRO/LI_CCAP_ACCEL (SDL's axes).
+func send_pad_motion(key: int, gyro: Vector3, accel: Vector3) -> void:
+	if desktop_input_blocked() or not gamepads.has(key): return
+	var slot := gamepads.acquire(key)
+	if slot < 0: return
+	main.stream_backend.send_controller_motion(slot, MOTION_TYPE_GYRO, gyro.x, gyro.y, gyro.z)
+	main.stream_backend.send_controller_motion(slot, MOTION_TYPE_ACCEL, accel.x, accel.y, accel.z)
+
+## Takes a source's host controller away, so its next input announces it
+## afresh (Emulate switched between Gamepad and Gamepad+Gyro).
+func drop_pad(key: int) -> void:
+	if not gamepads.has(key): return
+	var slot := gamepads.release(key)
+	if slot >= 0 and main.is_streaming and main.stream_backend:
+		main.stream_backend.send_multi_controller_event(slot, gamepads.active_mask(), 0, 0, 0, 0, 0, 0, 0)
+	main._log("[PAD] host controller %d taken away (pad type change)" % slot)
 
 # Releases everything a source holds without announcing it to the host if it
 # never sent anything this session.

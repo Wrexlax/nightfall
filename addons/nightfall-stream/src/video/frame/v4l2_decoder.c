@@ -28,6 +28,9 @@
 #ifndef V4L2_PIX_FMT_QC08C
 #define V4L2_PIX_FMT_QC08C v4l2_fourcc('Q', '0', '8', 'C') /* Qualcomm 8-bit compressed (older sysroot headers lack it) */
 #endif
+#ifndef V4L2_PIX_FMT_AV1
+#define V4L2_PIX_FMT_AV1 v4l2_fourcc('A', 'V', '0', '1') /* AV1 OBU stream (older sysroot headers lack it) */
+#endif
 #include <libdrm/drm_fourcc.h>
 
 #define OUT_TYPE V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE
@@ -895,6 +898,31 @@ void mlxr_vdec_get_stats(mlxr_vdec *d, mlxr_vdec_stats *s)
 
 // ------------------------------------------------------------ open / close
 
+static uint32_t codec_fourcc(mlxr_codec c)
+{
+	return c == MLXR_CODEC_H264 ? V4L2_PIX_FMT_H264 : c == MLXR_CODEC_AV1 ? V4L2_PIX_FMT_AV1 : V4L2_PIX_FMT_HEVC;
+}
+
+bool mlxr_vdec_codec_supported(const char *device, mlxr_codec codec)
+{
+	int fd = open(device ? device : "/dev/video-dec0", O_RDWR | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0)
+		return false;
+	const uint32_t want = codec_fourcc(codec);
+	bool found = false;
+	struct v4l2_fmtdesc fd_desc;
+	for (uint32_t i = 0; i < 64 && !found; i++) {
+		memset(&fd_desc, 0, sizeof(fd_desc));
+		fd_desc.index = i;
+		fd_desc.type = OUT_TYPE;
+		if (ioctl(fd, VIDIOC_ENUM_FMT, &fd_desc) < 0)
+			break;
+		found = fd_desc.pixelformat == want;
+	}
+	close(fd);
+	return found;
+}
+
 int mlxr_vdec_open(const mlxr_vdec_config *cfg, mlxr_vdec **out)
 {
 	if (!cfg || !out)
@@ -918,7 +946,7 @@ int mlxr_vdec_open(const mlxr_vdec_config *cfg, mlxr_vdec **out)
 		d->cfg.capture_buffers = MAX_CAP;
 	if (d->cfg.output_buffers > MAX_OUT)
 		d->cfg.output_buffers = MAX_OUT;
-	d->out_fourcc = cfg->codec == MLXR_CODEC_H264 ? V4L2_PIX_FMT_H264 : V4L2_PIX_FMT_HEVC;
+	d->out_fourcc = codec_fourcc(cfg->codec);
 	pthread_mutex_init(&d->out_mtx, NULL);
 	pthread_mutex_init(&d->cap_mtx, NULL);
 	pthread_mutex_init(&d->pts_mtx, NULL);

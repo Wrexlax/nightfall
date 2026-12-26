@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../network/softap_scan_guard.h"
 #include "video/decode_unit_queue.h"
 #include "video/depth_bridge.h"
 #include <godot_cpp/classes/node.hpp>
@@ -66,6 +67,10 @@ public:
     Ref<DepthBridge> get_depth_bridge() const;
 
     int get_frames_dropped() const;
+
+    // Frames lost on the network (gaps in frame numbers) since the stream began.
+
+    int get_network_frames_lost() const;
     int get_frames_decoded() const;
     // Moonlight frame number of the frame most recently handed to the display
     // (0 before the first), for matching Nightfall Meteor's host depth maps.
@@ -84,6 +89,11 @@ public:
     // stream alone and asks for both links whenever it can't. Only for a
     // Meteor that says "link-hold". See LiSetSecondLinkWatch.
     void set_second_link_watch(bool enabled);
+    // Steam Frame: let the Wi-Fi scan guard go (false) or take it again (true)
+    // during a stream, e.g. so a weak Wi-Fi signal can find a stronger node.
+    void set_scan_guard_hold(bool hold);
+    // Whether the guard may be taken at all, from the next start on too.
+    void set_scan_guard_wanted(bool wanted);
     // Asks the host for a keyframe (IDR) now; false when no stream is running.
     bool request_keyframe();
     // The control stream over the second link as well, so the stream outlives
@@ -131,10 +141,12 @@ private:
     static void _cb_log_message(const char *format, ...);
 
     void _connection_thread_func();
+    void _stall_watchdog_func();
+    void _stop_stall_watchdog();
     void _decode_thread_func();
     void _clear_packet_queue();
     void _record_rendered_frame(int64_t frame_enqueue_time_us);
-    void _remember_frame_pts(int64_t pts, int frame_number);
+    void _remember_frame_pts(int64_t pts, int frame_number, int64_t pc_us = 0);
     void _reset_performance_stats();
 
     AVColorSpace _resolve_frame_colorspace(AVFrame *frame) const;
@@ -186,12 +198,17 @@ private:
     Ref<DepthBridge> depth_bridge_;
 
     std::atomic<int> frames_dropped_{0};
+
+    std::atomic<int> network_frames_lost_{0};
     std::atomic<int> frames_decoded_{0};
     // Decoder PTS (the frame's enqueue time) -> Moonlight frame number for
     // recent frames, so _record_rendered_frame() can name the rendered frame.
     static constexpr int kFramePtsSlots = 128;
     std::array<int64_t, kFramePtsSlots> frame_pts_{};
     std::array<int, kFramePtsSlots> frame_pts_numbers_{};
+    // The PC's presentation time of each frame, for Smooth Video.
+    std::array<int64_t, kFramePtsSlots> frame_pc_us_{};
+    int64_t _pc_time_for(int64_t pts);
     int frame_pts_next_ = 0;
     std::mutex frame_pts_mutex_;
     std::atomic<int> presented_frame_number_{0};
@@ -220,9 +237,22 @@ private:
     std::condition_variable queue_cv_;
     std::thread decode_thread_;
     std::thread connection_thread_;
+    // Mid-stream video stall watchdog (moonlight-common-c only watches for the
+    // first frame). See _stall_watchdog_func().
+    std::thread stall_thread_;
+    std::mutex stall_mutex_;
+    std::condition_variable stall_cv_;
+    bool stall_stop_ = false;
+    std::atomic<int64_t> last_decode_unit_ms_{0};
 
     String host_address_;
     std::string host_address_std_;
+    // The second link's host address as last set (set_second_link), read by
+    // the connection thread for the Wi-Fi scan guard.
+    std::mutex second_link_mutex_;
+    std::string second_link_address_;
+    SoftapScanGuard scan_guard_;
+    std::atomic<bool> scan_guard_wanted_{true};
     std::string rtsp_url_std_;
     std::string app_version_std_;
     std::string gfe_version_std_;

@@ -172,6 +172,19 @@ int InputBridge::get_host_feature_flags() {
 }
 
 int InputBridge::godot_key_to_vk(int godot_key) {
+    // Steam Frame: the right-hand Shift, Ctrl and Alt. Godot has one key
+    // code for each side (the side is a separate "location"), and VK_SHIFT
+    // reaches the PC as the left one, so a game asking for Right Shift would
+    // get nothing. The app marks a right-hand key with RIGHT_SIDE_KEY (1 << 30);
+    // these are the codes Moonlight sends for them (VK_RSHIFT and so on).
+    if (godot_key & (1 << 30)) {
+        switch (godot_key & ~(1 << 30)) {
+        case KEY_SHIFT: return 0xA1;
+        case KEY_CTRL: return 0xA3;
+        case KEY_ALT: return 0xA5;
+        default: return godot_key_to_vk(godot_key & ~(1 << 30));
+        }
+    }
     if (godot_key >= 65 && godot_key <= 90) return godot_key;
     if (godot_key >= 48 && godot_key <= 57) return godot_key;
 

@@ -11,9 +11,11 @@ extends Node
 #    held at its last tracked position; after HIDE_AFTER seconds it counts as
 #    put down (model and ray hidden). Its SteamVR model is hidden at once,
 #    since that model places itself and would show the guess.
-# 2. Still: SteamVR doesn't always admit it is guessing (3l test: a
-#    controller on the floor drifted up to knee height while still marked as
-#    tracked). A hand-held controller always turns a little; one lying still
+#    Not while someone is using it (ControllerTouch.in_use()), under a blanket
+#    say: it stays on at that spot, model, beam and buttons, and turns with the
+#    hand if SteamVR still gives a direction. A finger on it brings it back.
+# 2. Still: SteamVR doesn't always admit it is guessing (a controller on
+#    the floor can drift up to knee height while still marked as tracked). A hand-held controller always turns a little; one lying still
 #    doesn't. So while it has hardly turned for STILL_TIME, its position is
 #    pinned where it came to rest. Turning it again releases the pin at once.
 # 3. Jumps: a sudden leap of more than JUMP_METERS in one frame (seen when a
@@ -25,10 +27,8 @@ extends Node
 #    (ControllerTouch.put_down()) and whose reported position has been away
 #    from the pin for PIN_DRIFT_HIDE_AFTER seconds can only be a guess: its
 #    model is hidden until the position is back or it is picked up.
-#    (5n pinned any untouched controller at once and 5o hid its model as
-#    soon as it drifted. That froze the pointer and hid the model of a
-#    controller being moved without a finger on a sensor, whatever the
-#    Cursor Follow setting. Touch alone never pins or hides now.)
+#    Touch alone never pins or hides: that would freeze the pointer and hide
+#    the model of a controller being moved without a finger on a sensor.
 #
 # Rotation always stays live, and buttons keep working throughout.
 
@@ -59,7 +59,7 @@ func setup(p_main: Node3D) -> void:
 			"node": main.right_hand if side == "right" else main.left_hand,
 			"ever": false, "frozen": false, "lost": 0.0, "xf": Transform3D(),
 			"prev_basis": Basis(), "still_t": 0.0, "pinned": false, "pin_origin": Vector3.ZERO,
-			"jump_frames": 0, "untouched": false, "drifted": false, "away_t": 0.0, "back_t": 0.0,
+			"held": false, "lost_t": 0.0, "lost_basis": null, "noted": false, "said": {}, "jump_frames": 0, "untouched": false, "drifted": false, "away_t": 0.0, "back_t": 0.0,
 		}
 
 func is_lost(side: String) -> bool:
@@ -71,7 +71,73 @@ func is_lost(side: String) -> bool:
 # SteamVR's own model of this controller should be hidden right now.
 func hide_model(side: String) -> bool:
 	var h = _hands.get(side)
-	return h != null and (not h["ever"] or h["frozen"] or h["drifted"])
+	return h != null and (not h["ever"] or (h["frozen"] and not h["held"]) or h["drifted"])
+
+## SteamVR gives no pose for this controller, but it is being used: it works on
+## from its last seen spot.
+func holding(side: String) -> bool:
+	var h = _hands.get(side)
+	return h != null and h["ever"] and h["frozen"] and h["held"]
+
+func _in_use(side: String) -> bool:
+	var touch = main.get("controller_touch")
+	return touch != null and touch.has_method("in_use") and touch.in_use(side) \
+		and not (main.has_method("pointer_away") and main.pointer_away())
+
+## The touch sensors work on this controller and say that nobody is using it.
+func _left_alone(side: String) -> bool:
+	var touch = main.get("controller_touch")
+	return touch != null and touch.has_method("in_use") and touch.known(side) and not touch.in_use(side)
+
+## SteamVR's own model places itself. While only the direction is known its
+## place is a guess (or nothing at all), so it is moved to the last seen spot.
+## With no pose at all the engine leaves the model where it was.
+func _place_model(side: String, offset: Vector3) -> void:
+	var managers = main.get("_frame_model_managers")
+	var model = managers.get(side) if managers is Dictionary else null
+	if model is Node3D and not model.position.is_equal_approx(offset):
+		model.position = offset
+
+func _model_basis(side: String):
+	var managers = main.get("_frame_model_managers")
+	var root = managers.get(side) if managers is Dictionary else null
+	if root == null:
+		return null
+	for c in root.find_children("*", "OpenXRRenderModel", true, false):
+		return (c as Node3D).transform.basis.orthonormalized()
+	return null
+
+## What SteamVR says about this controller, for the log.
+static func _pose_words(node: XRController3D) -> String:
+	var tracker = XRServer.get_tracker(node.tracker)
+	if not (tracker is XRPositionalTracker):
+		return "no tracker"
+	var out: Array[String] = []
+	for pose_name in [&"aim", &"grip", &"palm"]:
+		var pose: XRPose = tracker.get_pose(pose_name)
+		if pose != null:
+			out.append("%s %s" % [pose_name, "none" if not pose.has_tracking_data else ["none", "direction only", "full"][pose.tracking_confidence]])
+	return ", ".join(out)
+
+## Logs a line, but not the same one again within five seconds: SteamVR may
+## go back and forth between a direction and nothing.
+func _say(h: Dictionary, line: String) -> void:
+	var now := Time.get_ticks_msec()
+	if now - int(h["said"].get(line, -5000)) >= 5000:
+		h["said"][line] = now
+		main._log(line)
+
+func _note_loss(side: String, h: Dictionary, node: XRController3D, delta: float) -> void:
+	h["lost_t"] += delta
+	if h["noted"] or h["lost_t"] < 2.0:
+		return
+	h["noted"] = true
+	var now = _model_basis(side)
+	var turned := "unknown"
+	if now != null and h["lost_basis"] != null:
+		turned = "%.0f degrees" % rad_to_deg((h["lost_basis"] as Basis).get_rotation_quaternion().angle_to((now as Basis).get_rotation_quaternion()))
+	main._log("[TRACK] %s controller 2 s after the loss: %s; SteamVR's model has turned %s; %s" % [side, _pose_words(node), turned,
+		"in use" if h["held"] else "not in use"])
 
 static func _tracked(node: XRController3D) -> bool:
 	if node == null:
@@ -82,6 +148,19 @@ static func _tracked(node: XRController3D) -> bool:
 	var pose: XRPose = tracker.get_pose(node.pose)
 	return pose != null and pose.has_tracking_data \
 		and pose.tracking_confidence == XRPose.XR_TRACKING_CONFIDENCE_HIGH
+
+## The runtime still knows which way the controller points, but not
+## where it is (low confidence: out of the cameras' view, e.g. held low or
+## behind something). Pointing keeps working with the last seen position.
+static func _direction_only(node: XRController3D) -> bool:
+	if node == null:
+		return false
+	var tracker = XRServer.get_tracker(node.tracker)
+	if tracker == null or not (tracker is XRPositionalTracker):
+		return false
+	var pose: XRPose = tracker.get_pose(node.pose)
+	return pose != null and pose.has_tracking_data \
+		and pose.tracking_confidence == XRPose.XR_TRACKING_CONFIDENCE_LOW
 
 # Where the runtime says this controller is right now, in the same space as
 # the node's transform, or null.
@@ -100,6 +179,8 @@ func _step(delta: float, is_render_frame: bool) -> void:
 			continue
 		var was_lost := is_lost(side)
 		var was_hidden := hide_model(side)
+		var model_offset := Vector3.ZERO
+		var jumping := false
 		var tracked := _tracked(node)
 		# 3. Jump check (render frames only, once the hand has a history).
 		if tracked and h["ever"] and is_render_frame:
@@ -107,17 +188,22 @@ func _step(delta: float, is_render_frame: bool) -> void:
 				h["jump_frames"] += 1
 				if h["jump_frames"] < JUMP_CONFIRM:
 					tracked = false
+					jumping = true
 				else:
 					main._log("[TRACK] %s controller jump accepted" % side)
 			else:
 				h["jump_frames"] = 0
 		if tracked:
+			if h.get("dir_only", false):
+				h["dir_only"] = false
+				main._log("[TRACK] %s controller: position seen again" % side)
 			if h["frozen"]:
 				main._log("[TRACK] %s controller tracked again" % side)
 			elif not h["ever"]:
 				main._log("[TRACK] %s controller tracked" % side)
 			h["ever"] = true
 			h["frozen"] = false
+			h["held"] = false
 			h["lost"] = 0.0
 			# 2. Stillness pin.
 			if is_render_frame and delta > 0.0:
@@ -144,8 +230,8 @@ func _step(delta: float, is_render_frame: bool) -> void:
 			if h["pinned"] and h["untouched"]:
 				# 4. Drift under a pin. Measured against the tracker's own
 				# pose: this node's position is the pin from the last step
-				# until the engine refreshes it, and comparing with that made
-				# the model flash every frame (5o).
+				# until the engine refreshes it, and comparing with that would
+				# make the model flash every frame.
 				var reported = _reported_origin(node)
 				if reported != null and is_render_frame:
 					var off: float = (reported as Vector3).distance_to(h["pin_origin"])
@@ -173,14 +259,43 @@ func _step(delta: float, is_render_frame: bool) -> void:
 				if h["pinned"]:
 					node.transform = Transform3D(node.transform.basis, h["pin_origin"])
 			h["xf"] = node.transform
+		elif h["ever"] and (not h["frozen"] or _in_use(side)) and not _left_alone(side) and _direction_only(node):
+			h["frozen"] = false
+			h["held"] = false
+			h["lost"] = 0.0
+			if not h.get("dir_only", false):
+				h["dir_only"] = true
+				_say(h, "[TRACK] %s controller: direction only (its position isn't seen) - pointing from the last seen spot" % side)
+			node.transform = Transform3D(node.transform.basis, h["xf"].origin)
+			h["xf"] = node.transform
+			var place = _reported_origin(node)
+			if place != null:
+				model_offset = h["xf"].origin - (place as Vector3)
 		else:
 			if h["ever"]:
 				if not h["frozen"]:
 					h["frozen"] = true
-					main._log("[TRACK] %s controller lost - holding its last tracked position" % side)
+					h["dir_only"] = false
+					h["lost_t"] = 0.0
+					h["lost_basis"] = _model_basis(side)
+					h["noted"] = false
+					h["held"] = _in_use(side) and not jumping
+					_say(h, "[TRACK] %s controller lost - holding its last tracked position" % side)
+					_say(h, "[TRACK] %s controller at the loss: %s; %s" % [side, _pose_words(node),
+						"in use, so it stays on" if h["held"] else ("a jump, not yet believed" if jumping else "not in use")])
+				elif is_render_frame and not jumping:
+					var held: bool = _in_use(side)
+					if held != h["held"]:
+						h["held"] = held
+						_say(h, "[TRACK] %s controller, still out of sight: %s" % [side, "in use again, back on" if held else "no longer in use, off"])
 				node.transform = h["xf"]
-			if is_render_frame:
+				if is_render_frame:
+					_note_loss(side, h, node, delta)
+			if h["held"]:
+				h["lost"] = 0.0
+			elif is_render_frame:
 				h["lost"] += delta
+		_place_model(side, model_offset)
 		if was_lost != is_lost(side) or was_hidden != hide_model(side):
 			main.on_controller_tracking_changed(side, is_lost(side))
 

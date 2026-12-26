@@ -70,8 +70,8 @@ type UdpFlow = (Arc<UdpSocket>, Arc<AtomicU64>, Arc<SecondLink>);
 /// 3 ("link-hold") is 1 from a client that watches the second link itself and
 /// has found it wanting: the second link first, but both links for now. A
 /// ping is small enough to cross a link that can no longer carry the picture
-/// (7u log: the picture gone for 4 to 10 seconds while the pings kept time),
-/// so the client, which sees the picture's packets stop, is the one to say.
+/// (the picture can be gone for seconds while the pings keep time), so the
+/// client, which sees the picture's packets stop, is the one to say.
 #[derive(Default)]
 pub(crate) struct SecondLink {
     to: std::sync::Mutex<Option<Known>>,
@@ -98,8 +98,7 @@ struct Known {
 /// three of its pings missed: they come every 500 ms from an older client
 /// (so a second and a half), and ten times a second from one that watches the
 /// link while it is alone (so under half a second). Waiting out
-/// `SECOND_LINK_IDLE_MS` instead froze the picture for seven seconds (7t log,
-/// walking away from the adapter).
+/// `SECOND_LINK_IDLE_MS` instead would freeze the picture for seconds.
 const SECOND_LINK_LATE_MS: u64 = 1_500;
 const SECOND_LINK_LATE_MIN_MS: u64 = 400;
 
@@ -168,10 +167,7 @@ pub(crate) fn forget_stream_payload(payload: &[u8; 16]) {
 /// The payloads that `client` pinged with before `now`: the streams it ran
 /// earlier from the same address and port. Once a client pings with new
 /// bytes those streams are over, and their bytes must stop opening a second
-/// link to it: until 0.9.0-sf12 they stayed good for as long as the flow
-/// lived, so a ping from anywhere that carried a finished stream's bytes
-/// was sent copies of the new one. (Upstream found the same in its own
-/// multipath and fixed it in 243cfdf, 2026-11-16.)
+/// link to it.
 pub(crate) fn earlier_payloads(payloads: &HashMap<[u8; 16], SocketAddr>, client: SocketAddr, now: [u8; 16]) -> Vec<[u8; 16]> {
     payloads.iter().filter(|(payload, owner)| **owner == client && **payload != now).map(|(payload, _)| *payload).collect()
 }
@@ -213,7 +209,7 @@ pub(crate) fn control_trailer(packet: &[u8]) -> Option<([u8; 16], usize)> {
 /// back and forth. Until then both links carry it.
 const SECOND_LINK_STEADY_MS: u64 = 3_000;
 
-/// The Stream Link choice as the headset and the tray menu name it:
+/// The Stream Connection choice as the headset and the tray menu name it:
 /// both links, the second link (the adapter) first, or the first link (Wi-Fi)
 /// only. Also the first extra byte of a second-link ping.
 pub const LINK_BOTH: u8 = 0;
@@ -286,7 +282,7 @@ pub fn link_status(streaming: bool, told_ago: Option<u64>, copy_ago: Option<u64>
     } else {
         "Wi-Fi and adapter"
     };
-    format!("Stream Link: {text}")
+    format!("Stream Connection: {text}")
 }
 
 /// Where a stream's packets go at one moment (`SecondLink::current`).
@@ -321,13 +317,11 @@ pub(crate) fn ping_payload(packet: &[u8]) -> Option<[u8; 16]> {
     Some(payload)
 }
 
-/// Whether a second link may go to `ip` (0.9.0-sf15). Copies of a stream are
+/// Whether a second link may go to `ip`. Copies of a stream are
 /// only ever sent to an address of the kind home networks use: the private
 /// ranges, a link-local address, the range VPNs that join devices together
 /// hand out (100.64.0.0/10), this PC itself, and their IPv6 counterparts.
-/// The wireless adapter's link and a home Wi-Fi are always one of these. A
-/// request that seems to come from anywhere else, which could only be
-/// someone trying to have the picture sent out of the house, is refused.
+/// The wireless adapter's link and a home Wi-Fi are always one of these.
 pub(crate) fn second_link_address_ok(ip: IpAddr) -> bool {
     match ip.to_canonical() {
         IpAddr::V4(v4) => {
@@ -408,16 +402,12 @@ impl SecondLink {
 /// How a stream's copies leave for its second link: from a socket and a task
 /// of their own, through a short queue that drops what doesn't fit.
 ///
-/// They used to go out of the stream's own socket, one `send_to` after the
-/// other. A wireless adapter whose headset has walked out of range stops
-/// taking packets, the socket's send buffer fills with packets for it, and
-/// the next send waits, whichever address it is for: the copies for the
-/// first link (Wi-Fi) queued behind the ones for the dead adapter. Seen three
-/// times in the 7v logs: from the moment the headset asked for both links,
-/// nothing arrived over either for 4 to 5 seconds, Meteor's own tap of the
-/// stream missed packets (225 to 435 frames incomplete with nothing dropped
-/// from its queue, so the relay was not reading Sunshine), and the picture
-/// came back when the second link was given up as quiet. With a socket of
+/// Sent from the stream's own socket, one `send_to` after the other, they
+/// would hold up the stream: a wireless adapter whose headset has walked out
+/// of range stops taking packets, the socket's send buffer fills with packets
+/// for it, and the next send waits, whichever address it is for, so the
+/// copies for the first link (Wi-Fi) would queue behind the ones for the dead
+/// adapter and nothing would arrive over either for seconds. With a socket of
 /// its own the adapter can only hold up its own copies.
 struct SecondLinkOut {
     name: &'static str,
@@ -430,8 +420,7 @@ struct SecondLinkOut {
 }
 
 /// About a fifth of a second of a 120 Mbit/s stream, and room for the largest
-/// key frame in one piece (256 was a packet short once in 14 minutes of
-/// ordinary running, 7w log). More would only be delivered late, after the
+/// key frame in one piece (256 can be a packet short). More would only be delivered late, after the
 /// copy over the first link.
 const SECOND_LINK_QUEUE: usize = 1024;
 
@@ -496,7 +485,19 @@ pub struct Stats {
     pub video_clients: std::sync::Mutex<HashMap<IpAddr, usize>>,
     /// Actual video delivery, independent of UDP flows retained for reconnects.
     pub last_video_ms: AtomicU64,
+    /// Steam Frame port: addresses Sunshine set a stream up for over RTSP
+    /// through Meteor (a 200 reply to SETUP), and when (`now_ms`). A video
+    /// flow only counts as a streaming client when its address is here.
+    pub rtsp_setups: std::sync::Mutex<HashMap<IpAddr, u64>>,
 }
+
+/// How long after its RTSP SETUP a client's video flow may open and count
+/// as streaming. A stream's flows open seconds after SETUP; a reconnect
+/// within the same session reuses them.
+const RTSP_SETUP_VALID_MS: u64 = 10 * 60 * 1000;
+/// How long a client that streamed may still change the host's virtual
+/// displays from the Screens menu between streams (`streamed_recently`).
+pub const RECENT_CLIENT_MS: u64 = 12 * 60 * 60 * 1000;
 
 impl Stats {
     /// Whether `ip` is a client with a stream running through Meteor: the
@@ -506,6 +507,36 @@ impl Stats {
         let first = first_ip_of(ip, now_ms());
         self.video_clients.lock().is_ok_and(|c| {
             c.contains_key(&ip.to_canonical()) || first.is_some_and(|first| c.contains_key(&first))
+        })
+    }
+
+    /// Sunshine answered an RTSP SETUP for `ip` (see `rtsp_setups`).
+    pub fn note_rtsp_setup(&self, ip: IpAddr) {
+        if let Ok(mut setups) = self.rtsp_setups.lock() {
+            let now = now_ms();
+            setups.retain(|_, at| now.saturating_sub(*at) < RECENT_CLIENT_MS);
+            setups.insert(ip.to_canonical(), now);
+        }
+        // After noting the setup, so the guard sees this stream as running.
+        crate::clipboard_guard::on_stream_setup();
+    }
+
+    /// Whether `ip` had a stream set up over RTSP recently enough for a
+    /// video flow from it to count as streaming.
+    pub fn had_rtsp_setup(&self, ip: IpAddr) -> bool {
+        let now = now_ms();
+        self.rtsp_setups.lock().is_ok_and(|setups| {
+            setups.get(&ip.to_canonical()).is_some_and(|at| now.saturating_sub(*at) < RTSP_SETUP_VALID_MS)
+        })
+    }
+
+    /// Whether `ip` is streaming, or had a stream set up within
+    /// RECENT_CLIENT_MS: a headset this PC's host has launched a session
+    /// for, which may change settings between streams.
+    pub fn streamed_recently(&self, ip: IpAddr) -> bool {
+        let now = now_ms();
+        self.is_streaming(ip) || self.rtsp_setups.lock().is_ok_and(|setups| {
+            setups.get(&ip.to_canonical()).is_some_and(|at| now.saturating_sub(*at) < RECENT_CLIENT_MS)
         })
     }
 
@@ -599,6 +630,7 @@ impl Proxy {
     }
 
     async fn forward_tcp(&self, client: TcpStream, ch: Channel) -> io::Result<()> {
+        let peer_ip = client.peer_addr()?.ip();
         let upstream = TcpStream::connect(self.upstream(ch)).await?;
         client.set_nodelay(true)?;
         upstream.set_nodelay(true)?;
@@ -616,7 +648,7 @@ impl Proxy {
         };
         let to_client = async {
             let n = if ch.name == "rtsp" {
-                copy_rtsp_replies(&mut up_rx, &mut client_tx, &self.map, &stats.bytes_to_client).await
+                copy_rtsp_replies(&mut up_rx, &mut client_tx, &self.map, &stats.bytes_to_client, &|| stats.note_rtsp_setup(peer_ip)).await
             } else {
                 copy_counted(&mut up_rx, &mut client_tx, &stats.bytes_to_client).await
             };
@@ -703,13 +735,12 @@ impl Proxy {
                     // Such a ping is known by its make: it is longer than a
                     // stream's own, by the choice it carries. Without this,
                     // whichever of a new stream's two pings arrived first
-                    // owned the stream, and over the adapter's direct link
-                    // that is usually the second link's: Meteor then took
-                    // the adapter's address for the client's own, refused its
-                    // depth and microphone (which come from the Wi-Fi
-                    // address: "not a streaming client"), dropped its control
-                    // copies and never heard its Stream Link choice (7x log,
-                    // 2026-11-16, a stream restarted a second after it began).
+                    // would own the stream, and over the adapter's direct link
+                    // that is usually the second link's: Meteor would then
+                    // take the adapter's address for the client's own, refuse
+                    // its depth and microphone (which come from the Wi-Fi
+                    // address: "not a streaming client"), drop its control
+                    // copies and never hear its Stream Connection choice.
                     if payload.is_some() && len > PING_LEN {
                         continue;
                     }
@@ -812,8 +843,8 @@ impl Proxy {
             .await?
             .next()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Sunshine host not found"))?;
-        let local: SocketAddr = if target.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" }.parse().unwrap();
-        let socket = UdpSocket::bind(local).await?;
+        let local = if target.is_ipv4() { crate::net::ANY } else { "::" };
+        let socket = UdpSocket::bind((local, 0)).await?;
         socket.connect(target).await?;
         Ok(Arc::new(socket))
     }
@@ -830,8 +861,15 @@ impl Proxy {
     ) {
         self.stats.udp_flows.fetch_add(1, Ordering::Relaxed);
         log::debug!("{} flow opened for {client}", ch.name);
-        let tap = if ch.name == "video" {
+        // Only a client whose stream Sunshine set up over RTSP counts as
+        // streaming (for the microphone, depth, media keys...).
+        let counted = ch.name == "video" && self.stats.had_rtsp_setup(client.ip());
+        if counted {
             self.stats.set_streaming(client.ip(), true);
+        } else if ch.name == "video" {
+            log::warn!("video flow from {client} without an RTSP setup from that address: not counted as a streaming client");
+        }
+        let tap = if counted {
             self.start_video_tap(client, &upstream)
         } else {
             None
@@ -888,7 +926,7 @@ impl Proxy {
             }
         }
         flows.lock().await.remove(&client);
-        if ch.name == "video" {
+        if counted {
             self.stats.set_streaming(client.ip(), false);
         }
         self.stats.udp_flows.fetch_sub(1, Ordering::Relaxed);
@@ -944,14 +982,14 @@ fn enlarge_receive_buffer(socket: &UdpSocket) {
 async fn bind_tcp(port: u16) -> io::Result<TcpListener> {
     match crate::net::tcp_listener(port).await {
         Ok(listener) => Ok(listener),
-        Err(_) => TcpListener::bind(("0.0.0.0", port)).await,
+        Err(_) => TcpListener::bind((crate::net::ANY, port)).await,
     }
 }
 
 async fn bind_udp(port: u16) -> io::Result<UdpSocket> {
     match crate::net::udp_socket(port).await {
         Ok(socket) => Ok(socket),
-        Err(_) => UdpSocket::bind(("0.0.0.0", port)).await,
+        Err(_) => UdpSocket::bind((crate::net::ANY, port)).await,
     }
 }
 
@@ -1015,11 +1053,15 @@ where
 /// Copies Sunshine's RTSP replies to the client, rewriting the UDP ports in
 /// Transport headers. Encrypted RTSP (`rtspenc://`) can't be read, so it is
 /// passed through as-is and the client's UDP traffic would bypass Meteor.
+/// `on_setup` is called for each successful SETUP reply (a 200 that names
+/// the stream's ports), which only a client Sunshine launched a session for
+/// gets (see `Stats::rtsp_setups`).
 async fn copy_rtsp_replies<R, W>(
     reader: &mut R,
     writer: &mut W,
     map: &PortMap,
     counter: &AtomicU64,
+    on_setup: &(dyn Fn() + Sync),
 ) -> io::Result<u64>
 where
     R: AsyncReadExt + Unpin,
@@ -1054,6 +1096,9 @@ where
         };
         let header = String::from_utf8_lossy(&pending[..header_end]).into_owned();
         let rewritten = rewrite_rtsp_header(&header, map);
+        if is_setup_reply(&header) {
+            on_setup();
+        }
         let body_len = content_length(&header);
         writer.write_all(rewritten.as_bytes()).await?;
         pending.drain(..header_end);
@@ -1090,6 +1135,18 @@ fn content_length(header: &str) -> usize {
             key.trim().eq_ignore_ascii_case("content-length").then(|| value.trim().parse().ok())?
         })
         .unwrap_or(0)
+}
+
+/// Whether an RTSP reply header is a successful SETUP's: status 200 and a
+/// Transport line naming the server's port.
+fn is_setup_reply(header: &str) -> bool {
+    let ok = header.lines().next().is_some_and(|status| {
+        let mut parts = status.split_whitespace();
+        parts.next().is_some_and(|v| v.starts_with("RTSP/")) && parts.next() == Some("200")
+    });
+    ok && header.lines().any(|line| {
+        line.to_ascii_lowercase().starts_with("transport:") && line.contains("server_port=")
+    })
 }
 
 pub fn rewrite_rtsp_header(header: &str, map: &PortMap) -> String {
@@ -1342,12 +1399,12 @@ mod tests {
 
     #[test]
     fn the_tray_line_says_what_the_stream_is_doing() {
-        assert_eq!(link_status(false, None, None, false, LINK_BOTH), "Stream Link: no stream");
-        assert_eq!(link_status(true, None, None, false, LINK_BOTH), "Stream Link: Wi-Fi (the headset's adapter link is not in use)");
-        assert_eq!(link_status(true, Some(400), Some(10), false, LINK_BOTH), "Stream Link: Wi-Fi and adapter");
-        assert_eq!(link_status(true, Some(400), Some(10), true, LINK_SECOND_FIRST), "Stream Link: on the adapter");
+        assert_eq!(link_status(false, None, None, false, LINK_BOTH), "Stream Connection: no stream");
+        assert_eq!(link_status(true, None, None, false, LINK_BOTH), "Stream Connection: Wi-Fi (the headset's adapter link is not in use)");
+        assert_eq!(link_status(true, Some(400), Some(10), false, LINK_BOTH), "Stream Connection: Wi-Fi and adapter");
+        assert_eq!(link_status(true, Some(400), Some(10), true, LINK_SECOND_FIRST), "Stream Connection: on the adapter");
         assert!(link_status(true, Some(400), Some(10), false, LINK_SECOND_FIRST).contains("adapter signal weak"));
-        assert_eq!(link_status(true, Some(400), Some(60_000), false, LINK_FIRST_ONLY), "Stream Link: Wi-Fi only");
+        assert_eq!(link_status(true, Some(400), Some(60_000), false, LINK_FIRST_ONLY), "Stream Connection: Wi-Fi only");
         assert!(link_status(true, Some(9_000), Some(9_000), true, LINK_SECOND_FIRST).contains("not in use"));
     }
 
@@ -1370,6 +1427,20 @@ mod tests {
         note_stream_payload(other, client, 50_000);
         assert_eq!(client_of_stream(&other, 50_000 + STREAM_PAYLOAD_FRESH_MS), Some(client));
         assert_eq!(client_of_stream(&other, 50_001 + STREAM_PAYLOAD_FRESH_MS), None);
+    }
+
+    #[test]
+    fn only_a_successful_setup_reply_counts() {
+        assert!(is_setup_reply("RTSP/1.0 200 OK\r\nCSeq: 3\r\nTransport: unicast;server_port=47998\r\n\r\n"));
+        assert!(!is_setup_reply("RTSP/1.0 404 Not Found\r\nTransport: server_port=47998\r\n\r\n"));
+        assert!(!is_setup_reply("RTSP/1.0 200 OK\r\nCSeq: 2\r\n\r\n"));
+        let stats = Stats::default();
+        let ip: IpAddr = "192.168.1.20".parse().unwrap();
+        assert!(!stats.had_rtsp_setup(ip));
+        stats.note_rtsp_setup(ip);
+        assert!(stats.had_rtsp_setup(ip));
+        assert!(stats.had_rtsp_setup("::ffff:192.168.1.20".parse().unwrap()), "the same address over IPv6");
+        assert!(!stats.had_rtsp_setup("192.168.1.21".parse().unwrap()));
     }
 
     #[test]
@@ -1484,7 +1555,9 @@ mod tests {
         let mut reader = &input[..];
         let mut out = Vec::new();
         let counter = AtomicU64::new(0);
-        copy_rtsp_replies(&mut reader, &mut out, &map, &counter).await.unwrap();
+        let setups = AtomicUsize::new(0);
+        copy_rtsp_replies(&mut reader, &mut out, &map, &counter, &|| { setups.fetch_add(1, Ordering::Relaxed); }).await.unwrap();
+        assert_eq!(setups.load(Ordering::Relaxed), 1, "the reply naming server_port is a SETUP's");
         let text = String::from_utf8(out).unwrap();
         assert_eq!(
             text,

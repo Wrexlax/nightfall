@@ -10,6 +10,11 @@ fn main() {
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").unwrap());
     println!("cargo:rustc-env=METEOR_VERSION={version}");
+    // Steam Frame port: when the installer's exe was built (tools/build_meteor_fix.ps1), so
+    // that two builds under one version can be told apart in the log.
+    println!("cargo:rerun-if-env-changed=METEOR_BUILD_STAMP");
+    let stamp = std::env::var("METEOR_BUILD_STAMP").unwrap_or_default();
+    println!("cargo:rustc-env=METEOR_BUILD_STAMP={}", if stamp.is_empty() { "no date" } else { &stamp });
     build_vda_vulkan();
     println!("cargo:rerun-if-changed=native/video_decoder.cpp");
     println!("cargo:rerun-if-changed=third_party/ffmpeg");

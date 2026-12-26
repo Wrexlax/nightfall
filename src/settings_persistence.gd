@@ -4,6 +4,8 @@ extends RefCounted
 ## ConfigFile encoding and legacy migrations for typed settings objects.
 ## This codec does not touch UI, renderers, stream sessions, or filesystem paths.
 
+## The backgrounds offered on the Steam Frame (main.FRAME_BACKGROUND_ORDER).
+const FRAME_BACKGROUNDS_OFFERED := [0, 1, 2, 3, 19, 20, 21]   # Black, Ash, Snow, Data, Artemis (19), Artemis Bright (20), SteamVR (21)
 const BRIGHTNESS_VALUES: Array = [-20, -10, 0, 10, 20]
 const PICTURE_SCALE_VALUES: Array = [50, 75, 100, 125, 150]
 # The renderer allows up to +24 dB; a soft limiter keeps loud passages from clipping.
@@ -20,7 +22,7 @@ static func write_app(config: ConfigFile, settings: AppSettings) -> void:
 	config.set_value("screen", "contrast_pct", settings.contrast_pct)
 	config.set_value("screen", "gamma_pct", settings.gamma_pct)
 	config.set_value("screen", "ambient_mode", settings.ambient_mode)
-	config.set_value("screen", "ambient_color", settings.ambient_color)
+	config.set_value("screen", "ambient_color_v2", settings.ambient_color)
 	config.set_value("screen", "cursor_mode", settings.cursor_mode)
 	config.set_value("screen", "pointer_steady", settings.pointer_steady)
 	config.set_value("screen", "double_click_mode", settings.double_click_mode)
@@ -47,25 +49,58 @@ static func write_app(config: ConfigFile, settings: AppSettings) -> void:
 	config.set_value("controller", "gamepad_face_swap", settings.gamepad_face_swap)
 	config.set_value("controller", "gamepad_layout", settings.gamepad_layout)
 	config.set_value("controller", "cursor_follow", settings.cursor_follow)
+	config.set_value("controller", "put_down_pointer", settings.put_down_pointer)
 	config.set_value("controller", "show_pointer_ray", settings.show_pointer_ray)
 	config.set_value("screen", "icon_backdrop", settings.icon_backdrop)
+	config.set_value("screen", "eye_resolution_auto", settings.eye_resolution_auto)
+	config.set_value("controller", "rest_circles", settings.rest_circles)
+	config.set_value("controller", "controllers_in_front", settings.controllers_in_front)
+	config.set_value("screen", "frame_bar_show", settings.frame_bar_show)
+	config.set_value("screen", "frame_cursor_size_pct", settings.frame_cursor_size_pct)
+	config.set_value("controller", "beam_fade_pct", settings.beam_fade_pct)
+	config.set_value("controller", "beam_style", settings.beam_style)
+	config.set_value("controller", "beam_color", settings.beam_color)
+	config.set_value("screen", "cursor_color", settings.cursor_color)
+	config.set_value("controller", "controller_color", settings.controller_color)
+	for kind in ["cursor", "beam", "controller", "glow"]:
+		config.set_value("colors", kind + "_hue", settings.get(kind + "_hue"))
+		config.set_value("colors", kind + "_tone", settings.get(kind + "_tone"))
+		config.set_value("colors", kind + "_hex", settings.get(kind + "_hex"))
+	config.set_value("controller", "beam_length", settings.beam_length)
+	config.set_value("controller", "controller_finish", settings.controller_finish)
+	config.set_value("controller", "frame_pad_hides_ray", settings.frame_pad_hides_ray)
+	config.set_value("controller", "frame_pad_stick_shortcut", settings.frame_pad_stick_shortcut)
+	config.set_value("controller", "frame_pad_icon_always", settings.frame_pad_icon_always)
+	config.set_value("controller", "frame_hide_pc_cursor", settings.frame_hide_pc_cursor)
 	config.set_value("display", "frame_flat_3d", settings.frame_flat_3d)
 	config.set_value("display", "frame_fast_filter", settings.frame_fast_filter)
+	config.set_value("display", "frame_curved_layer", settings.frame_curved_layer)
+	config.set_value("display", "frame_bg_res2", settings.frame_bg_res)  # a key of its own: an older key's steps meant other widths
+	config.set_value("display", "frame_scene_res", settings.frame_scene_res)
+	config.set_value("display", "frame_heat_icon", settings.frame_heat_icon)
+	config.set_value("display", "frame_battery_icon", settings.frame_battery_icon)
+	config.set_value("display", "clipboard_sharing", settings.clipboard_sharing)
+	config.set_value("display", "frame_heat_warning", settings.frame_heat_warning)
 	config.set_value("display", "frame_foveation", settings.frame_foveation)
-	config.set_value("display", "frame_layer_match_stream", settings.frame_layer_match_stream)
+	config.set_value("display", "frame_legacy_shown", settings.frame_legacy_shown)
 	config.set_value("display", "frame_depth_model", settings.frame_depth_model)
 	config.set_value("display", "frame_depth_rate", settings.frame_depth_rate)
 	config.set_value("display", "frame_camera_limit", settings.frame_camera_limit)
+	config.set_value("display", "frame_bg_rate_guard", settings.frame_bg_rate_guard)
+	config.set_value("display", "frame_safeguards_shown", settings.frame_safeguards_shown)
 	config.set_value("display", "frame_curve_amount", settings.frame_curve_amount)
 	config.set_value("display", "ambient_strength", settings.ambient_strength)
 	config.set_value("display", "ambient_size", settings.ambient_size)
 	config.set_value("display", "keyboard_trackpad", settings.keyboard_trackpad)
 	config.set_value("display", "keyboard_panel", settings.keyboard_panel)
+	config.set_value("display", "keyboard_win_custom", settings.keyboard_win_custom)
 	config.set_value("controller", "haptics", settings.haptics)
 	config.set_value("controller", "mic_key_mode", settings.mic_key_mode)
 	config.set_value("display", "head_lock", settings.head_lock)
 	config.set_value("display", "head_lock_last_on", settings.head_lock_last_on)
 	config.set_value("display", "keep_room_position", settings.keep_room_position)
+	config.set_value("display", "hide_in_room_view", settings.hide_in_room_view)
+	config.set_value("controller", "frame_cursor_by_host", settings.frame_cursor_by_host)
 	config.set_value("display", "screen_start_distance", settings.screen_start_distance)
 	config.set_value("controller", "voice_require_prefix", settings.voice_require_prefix)
 	config.set_value("controller", "voice_confirm", settings.voice_confirm)
@@ -74,7 +109,10 @@ static func write_app(config: ConfigFile, settings: AppSettings) -> void:
 	config.set_value("display", "frame_logging", settings.frame_logging)
 	config.set_value("controller", "voice_model", settings.voice_model)
 	config.set_value("controller", "frame_voice_eases_depth", settings.frame_voice_eases_depth)
+	config.set_value("controller", "frame_voice_threads", settings.frame_voice_threads)
+	config.set_value("display", "frame_smooth_video", settings.frame_smooth_video)
 	config.set_value("display", "frame_link_mode", settings.frame_link_mode)
+	config.set_value("display", "node_switch_level", settings.node_switch_level)
 	config.set_value("display", "frame_link_untold", settings.frame_link_untold)
 	config.set_value("display", "keyboard_follows_screen", settings.keyboard_follows_screen)
 	config.set_value("display", "menu_spot", settings.menu_spot)
@@ -92,6 +130,21 @@ static func read_app(
 	settings.browser_resolution = browser_resolution if typeof(browser_resolution) == TYPE_INT and browser_resolution in [0, 1] else AppSettings.DEFAULT_BROWSER_RESOLUTION
 	settings.background_mode = config.get_value(
 		"screen", "background_mode", AppSettings.DEFAULT_BACKGROUND_MODE)
+	# Steam Frame: backgrounds saved by older builds that no longer exist read
+	# as Night Sky.
+	if settings.background_mode is int and settings.background_mode >= 24:
+		settings.background_mode = 4
+	# Steam Frame: every moon sky an older build saved (9 to 18) reads as
+	# Artemis (19, as layers).
+	if MenuSchema._IS_FRAME and settings.background_mode is int and settings.background_mode >= 9 and settings.background_mode <= 18:
+		settings.background_mode = 19
+	# Steam Frame: a test version of Artemis Bright that is gone (22).
+	if MenuSchema._IS_FRAME and settings.background_mode is int and settings.background_mode in [22, 23]:
+		settings.background_mode = 20
+	# Steam Frame: only the offered backgrounds; a saved choice of
+	# another sky that is held back reads as Black.
+	if MenuSchema._IS_FRAME and settings.background_mode is int and not FRAME_BACKGROUNDS_OFFERED.has(settings.background_mode):
+		settings.background_mode = 0
 
 	var result := {"current_passthrough_value": null}
 	# The current key takes precedence when both formats exist. Old files stored
@@ -119,20 +172,26 @@ static func read_app(
 		settings.sharpen_mode = AppSettings.DEFAULT_SHARPEN_MODE
 	settings.brightness_pct = config.get_value(
 		"screen", "brightness_pct", AppSettings.DEFAULT_BRIGHTNESS_PCT)
-	if not BRIGHTNESS_VALUES.has(settings.brightness_pct):
+	# The Frame's sliders save steps between the buttons' values.
+	if not (settings.brightness_pct is int and settings.brightness_pct >= -20 and settings.brightness_pct <= 20 and settings.brightness_pct % 2 == 0):
 		settings.brightness_pct = AppSettings.DEFAULT_BRIGHTNESS_PCT
 	settings.contrast_pct = config.get_value(
 		"screen", "contrast_pct", AppSettings.DEFAULT_CONTRAST_PCT)
-	if not PICTURE_SCALE_VALUES.has(settings.contrast_pct):
+	if not (settings.contrast_pct is int and settings.contrast_pct >= 50 and settings.contrast_pct <= 150 and settings.contrast_pct % 5 == 0):
 		settings.contrast_pct = AppSettings.DEFAULT_CONTRAST_PCT
 	settings.gamma_pct = config.get_value(
 		"screen", "gamma_pct", AppSettings.DEFAULT_GAMMA_PCT)
-	if not PICTURE_SCALE_VALUES.has(settings.gamma_pct):
+	if not (settings.gamma_pct is int and settings.gamma_pct >= 50 and settings.gamma_pct <= 150 and settings.gamma_pct % 5 == 0):
 		settings.gamma_pct = AppSettings.DEFAULT_GAMMA_PCT
 	settings.ambient_mode = clampi(
 		config.get_value("screen", "ambient_mode", AppSettings.DEFAULT_AMBIENT_MODE), 0, 3)
-	settings.ambient_color = clampi(
-		config.get_value("screen", "ambient_color", AppSettings.DEFAULT_AMBIENT_COLOR), 0, 5)
+	# reordered the colours (White, Red, Orange, Yellow, Green, Blue,
+	# Purple); older saves used White, Warm, Red, Green, Blue, Purple, Yellow.
+	if config.has_section_key("screen", "ambient_color_v2"):
+		settings.ambient_color = clampi(int(config.get_value("screen", "ambient_color_v2", AppSettings.DEFAULT_AMBIENT_COLOR)), 0, 6)
+	else:
+		var old := clampi(int(config.get_value("screen", "ambient_color", AppSettings.DEFAULT_AMBIENT_COLOR)), 0, 6)
+		settings.ambient_color = [0, 2, 1, 4, 5, 6, 3][old]
 	settings.cursor_mode = config.get_value(
 		"screen", "cursor_mode", AppSettings.DEFAULT_CURSOR_MODE)
 	var saved_steady = config.get_value(
@@ -191,17 +250,63 @@ static func read_app(
 	settings.gamepad_face_swap = config.get_value("controller", "gamepad_face_swap", false)
 	settings.gamepad_layout = clampi(config.get_value("controller", "gamepad_layout", 1 if settings.gamepad_face_swap else 0), 0, 2)
 	settings.cursor_follow = config.get_value("controller", "cursor_follow", false)
+	settings.put_down_pointer = clampi(int(config.get_value("controller", "put_down_pointer", AppSettings.PUT_DOWN_DIMMED)), 0, 2)
 	settings.show_pointer_ray = config.get_value("controller", "show_pointer_ray", true)
 	settings.icon_backdrop = config.get_value("screen", "icon_backdrop", true)
+	settings.eye_resolution_auto = bool(config.get_value("screen", "eye_resolution_auto", false))
+	settings.rest_circles = bool(config.get_value("controller", "rest_circles", true))
+	settings.controllers_in_front = bool(config.get_value("controller", "controllers_in_front", true))
+	# Older builds saved a yes/no ("frame_bar_autohide"): no was the bar alone.
+	settings.frame_bar_show = clampi(int(config.get_value("screen", "frame_bar_show",
+		0 if bool(config.get_value("screen", "frame_bar_autohide", true)) else 1)), 0, 2)
+	settings.frame_cursor_size_pct = clampi(int(config.get_value("screen", "frame_cursor_size_pct", 100)), 50, 250)
+	settings.beam_fade_pct = clampi(snappedi(int(config.get_value("controller", "beam_fade_pct", AppSettings.DEFAULT_BEAM_FADE_PCT)), 10), 10, 100)
+	settings.beam_style = clampi(int(config.get_value("controller", "beam_style", 0)), 0, 2)
+	settings.beam_color = clampi(int(config.get_value("controller", "beam_color", 0)), 0, 6)
+	settings.cursor_color = clampi(int(config.get_value("screen", "cursor_color", 0)), 0, 6)
+	settings.controller_color = clampi(int(config.get_value("controller", "controller_color", 0)), 0, 7)
+	for kind in ["cursor", "beam", "controller", "glow"]:
+		var hue := clampi(int(config.get_value("colors", kind + "_hue", -1)), -3, 100)
+		var tone := clampi(int(config.get_value("colors", kind + "_tone", 100)), 0, 200)
+		if hue >= 0 and not config.has_section_key("colors", kind + "_tone"):
+			# Older builds' Shade: 0 white (the controllers' own look) to 100
+			# the full colour. The same colour in the new range.
+			var shade := clampi(int(config.get_value("colors", kind + "_shade", 0)), 0, 100)
+			if shade == 0: # white: for the glow a gray, whose Default is blue
+				hue = -3 if kind == "glow" else -2
+				tone = 200 if kind == "glow" else 100
+			else:
+				tone = 200 - shade
+		settings.set(kind + "_hue", hue)
+		settings.set(kind + "_tone", tone)
+		settings.set(kind + "_hex", ColorPickerPage.clean_hex(str(config.get_value("colors", kind + "_hex", ""))))
+	settings.beam_length = clampi(int(config.get_value("controller", "beam_length", 0)), 0, 1)
+	settings.controller_finish = clampi(int(config.get_value("controller", "controller_finish", 0)), 0, 2)
+	settings.frame_pad_hides_ray = bool(config.get_value("controller", "frame_pad_hides_ray", false))
+	settings.frame_pad_stick_shortcut = bool(config.get_value("controller", "frame_pad_stick_shortcut", true))
+	settings.frame_pad_icon_always = bool(config.get_value("controller", "frame_pad_icon_always", false))
+	settings.frame_hide_pc_cursor = bool(config.get_value("controller", "frame_hide_pc_cursor", false))
 	settings.frame_flat_3d = config.get_value("display", "frame_flat_3d", false)
 	settings.frame_fast_filter = bool(config.get_value("display", "frame_fast_filter", true))
+	settings.frame_curved_layer = bool(config.get_value("display", "frame_curved_layer", false))
+	settings.frame_bg_res = clampi(int(config.get_value("display", "frame_bg_res2", 0)), 0, SettingsController.BG_RES_WIDTHS.size() - 1)
+	settings.frame_scene_res = clampi(int(config.get_value("display", "frame_scene_res", 0)), 0, 5)
+	settings.frame_heat_icon = clampi(int(config.get_value("display", "frame_heat_icon", 1)), 0, 2)
+	settings.frame_battery_icon = clampi(int(config.get_value("display", "frame_battery_icon", 0)), 0, 2)
+	settings.clipboard_sharing = bool(config.get_value("display", "clipboard_sharing", true))
+	settings.frame_heat_warning = bool(config.get_value("display", "frame_heat_warning", false))
 	settings.frame_foveation = clampi(int(config.get_value("display", "frame_foveation", 0)), 0, 3)
-	settings.frame_layer_match_stream = bool(config.get_value("display", "frame_layer_match_stream", true))
+	settings.frame_legacy_shown = bool(config.get_value("display", "frame_legacy_shown", false))
+	# Flat Screen Detail is gone; a flat screen is always drawn at the
+	# stream's own size (a saved "Full" is no longer read).
+	settings.frame_layer_match_stream = true
 	settings.frame_depth_model = clampi(int(config.get_value("display", "frame_depth_model", 0)), 0, SettingsController.FRAME_DEPTH_LABELS.size() - 1)
 	settings.frame_depth_rate = int(config.get_value("display", "frame_depth_rate", SettingsController.FRAME_DEPTH_RATE_AUTO))
 	if not SettingsController.AI3D_HZ_CAP_VALUES.has(settings.frame_depth_rate):
 		settings.frame_depth_rate = SettingsController.FRAME_DEPTH_RATE_AUTO
-	# 7c and 7d kept a yes or no here: no was Off, yes is today's Auto.
+	# Older builds kept a yes or no here: no was Off, yes is Auto.
+	settings.frame_bg_rate_guard = bool(config.get_value("display", "frame_bg_rate_guard", true))
+	settings.frame_safeguards_shown = bool(config.get_value("display", "frame_safeguards_shown", false))
 	var camera_limit = config.get_value("display", "frame_camera_limit", SettingsController.CAMERA_LIMIT_AUTO)
 	if camera_limit is bool:
 		settings.frame_camera_limit = SettingsController.CAMERA_LIMIT_AUTO if camera_limit else SettingsController.CAMERA_LIMIT_OFF
@@ -213,11 +318,14 @@ static func read_app(
 	settings.ambient_strength = snappedi(clampi(config.get_value("display", "ambient_strength", 50), 0, 100), 5)
 	settings.keyboard_trackpad = config.get_value("display", "keyboard_trackpad", false)
 	settings.keyboard_panel = int(config.get_value("display", "keyboard_panel", 0))
+	settings.keyboard_win_custom = bool(config.get_value("display", "keyboard_win_custom", false))
 	settings.haptics = clampi(int(config.get_value("controller", "haptics", 1)), 0, 2)
 	settings.mic_key_mode = clampi(config.get_value("controller", "mic_key_mode", 0), 0, 1)
 	settings.head_lock = 0  # never start in Head Lock; the last style is remembered below
 	settings.head_lock_last_on = clampi(int(config.get_value("display", "head_lock_last_on", 1)), 1, 2)
 	settings.keep_room_position = bool(config.get_value("display", "keep_room_position", false))
+	settings.hide_in_room_view = bool(config.get_value("display", "hide_in_room_view", false))
+	settings.frame_cursor_by_host = bool(config.get_value("controller", "frame_cursor_by_host", false))
 	settings.screen_start_distance = clampf(float(config.get_value("display", "screen_start_distance", AppSettings.SCREEN_START_DISTANCE_DEFAULT)),
 		AppSettings.SCREEN_START_DISTANCE_MIN, AppSettings.SCREEN_START_DISTANCE_MAX)
 	settings.voice_require_prefix = bool(config.get_value("controller", "voice_require_prefix", false))
@@ -227,10 +335,15 @@ static func read_app(
 	settings.frame_logging = bool(config.get_value("display", "frame_logging", true))
 	settings.voice_model = clampi(int(config.get_value("controller", "voice_model", 0)), 0, 1)
 	settings.frame_voice_eases_depth = bool(config.get_value("controller", "frame_voice_eases_depth", true))
-	# 7s kept an on/off switch here: off is "Wi-Fi only" now.
+	# Voice Threads fixed at 3 and Smooth Video off, whatever an older build
+	# saved.
+	settings.frame_voice_threads = SettingsController.VOICE_THREADS_DEFAULT
+	settings.frame_smooth_video = false
+	# Older builds kept an on/off switch here: off is "Wi-Fi only" now.
 	var link_was_on := bool(config.get_value("display", "frame_second_link", true))
 	settings.frame_link_mode = clampi(int(config.get_value("display", "frame_link_mode",
 		FrameSecondLink.MODE_BOTH if link_was_on else FrameSecondLink.MODE_FIRST_ONLY)), 0, FrameSecondLink.MODE_LABELS.size() - 1)
+	settings.node_switch_level = clampi(int(config.get_value("display", "node_switch_level", 4)), 0, FrameConnection.NODE_LEVELS.size() - 1)
 	settings.frame_link_untold = bool(config.get_value("display", "frame_link_untold", false))
 	settings.keyboard_follows_screen = bool(config.get_value("display", "keyboard_follows_screen", true))
 	settings.menu_spot = config.get_value("display", "menu_spot", [])
@@ -245,6 +358,7 @@ static func write_host(config: ConfigFile, section: String, host: HostSettings) 
 	config.set_value(section, "host_settings_version", HostSettings.HOST_STATE_VERSION)
 	config.set_value(section, "fps", host.stream_fps)
 	config.set_value(section, "resolution_scale_pct", host.resolution_scale_pct)
+	config.set_value(section, "resolution_start", host.resolution_start)
 	config.set_value(section, "native_resolution", [host.native_resolution.x, host.native_resolution.y])
 	config.set_value(section, "is_polaris_host", host.is_polaris_host)
 	config.set_value(section, "resolution_idx", host.resolution_idx)
@@ -286,6 +400,7 @@ static func read_host(
 	host.resolution_scale_pct = config.get_value(section, "resolution_scale_pct", 100)
 	if not resolution_scale_options.has(host.resolution_scale_pct):
 		host.resolution_scale_pct = 100
+	host.resolution_start = bool(config.get_value(section, "resolution_start", false))
 	var native_arr = config.get_value(section, "native_resolution", [1920, 1080])
 	host.native_resolution = Vector2i(native_arr[0], native_arr[1])
 	host.is_polaris_host = config.get_value(section, "is_polaris_host", false)

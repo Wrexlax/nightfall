@@ -1,0 +1,31 @@
+Depth models in depth_models/ that come from tB0nE's Nightfall
+
+zipdepth-base-256-cpu.tflite
+zipdepth-base-384-cpu.tflite
+zipdepth-wide-512x288-edgepad-gpu.tflite
+    tB0nE's Nightfall EdgePad exports, from its release
+    edgepad-models-2026-10-08, which says they are MIT licensed:
+    https://github.com/tB0nE/nightfall/releases/tag/edgepad-models-2026-10-08
+
+zipdepth_wide_512x288.ncnn.param, zipdepth_wide_512x288.ncnn.bin
+    The same EdgePad model in ncnn's format, converted by Nightfall Meteor's
+    build from zipdepth_wide_512x288.onnx in that same release, as Meteor's
+    installer puts it on the PC.
+
+zipdepth_edgepad_256.ncnn.param
+    From tB0nE's Nightfall Meteor for Linux (release v0.9.0,
+    Nightfall-Meteor-0.9.0-x86_64.AppImage, share/nightfall-meteor/models).
+    Its weights are the next entry's.
+
+zipdepth_edgepad_384.ncnn.param, zipdepth_edgepad_384.ncnn.bin
+zipdepth_wide_672x384.ncnn.param
+    Converted to ncnn's format from zipdepth_edgepad_384.onnx and
+    zipdepth_wide_672x384.onnx in the release edgepad-models-2026-10-08,
+    with tB0nE's Nightfall's own meteor/models/convert_ncnn.py. The wide
+    672's weights are zipdepth_wide_512x288.ncnn.bin above; the 256's and
+    the 384's are one file.
+
+All of them are derivatives of ZipDepth's weights (Fabio Tosi), MIT. As in
+tB0nE's own Meteor (its third-party notices: "Nightfall ZipDepth models
+(Fabio Tosi), MIT"), the licence that goes with them is ZipDepth's,
+LICENSE-zipdepth.txt beside this file.

@@ -43,8 +43,11 @@ var _last_known_left_rot: Vector3 = Vector3.ZERO
 var _primary_ui_pixel: Vector2 = Vector2(-1, -1)
 var _secondary_ui_pixel: Vector2 = Vector2(-1, -1)
 var _ui_button_states: Array = []
+var _menu_hovered_last: Control = null   # see main.wake_menu_picture()
+var _menu_hovered_last_2: Control = null
 var _last_ui_style: Dictionary = {}
 var _screen_shortcut_press_active: bool = false
+var _icon_hover_key := ""   # grab-bar icon under the pointer, for the hover tick
 var _browser_press_owner: RefCounted
 var _last_pointer_screen: VRScreen
 var _last_hand_input_state: String = ""
@@ -67,6 +70,14 @@ static func controller_pose_valid(hand: XRController3D) -> bool:
 	var pose := hand.get_pose()
 	return pose != null and pose.has_tracking_data and pose.tracking_confidence != XRPose.XR_TRACKING_CONFIDENCE_NONE
 
+## This controller can point: SteamVR gives a pose, or it is out of sight and
+## held on where it was last seen (ControllerTrackingGuard.holding()).
+func _controller_usable(side: String) -> bool:
+	if controller_pose_valid(main.left_hand if side == "left" else main.right_hand):
+		return true
+	var guard = main.get("tracking_guard")
+	return guard != null and guard.holding(side)
+
 func _pointer_input_ready(tracked: bool, pressed: bool) -> bool:
 	if _pointer_suspended or not tracked:
 		_pointer_rearm_required = true
@@ -82,7 +93,7 @@ func _active_pointer_tracked() -> bool:
 		if hand_aim_available(): return hand_aim_valid(_active_hand)
 		var tracker = XRServer.get_tracker("/user/hand_tracker/" + _active_hand)
 		return tracker != null and tracker.get_has_tracking_data()
-	return controller_pose_valid(main.left_hand if _active_hand == "left" else main.right_hand)
+	return _controller_usable(_active_hand)
 
 func _pointer_controls_held() -> bool:
 	if _is_now_clicking() or _is_now_gripping(): return true
@@ -101,6 +112,11 @@ func populate_ui_buttons(buttons: Array):
 
 func cancel_transient_interactions(reason: String = "") -> void:
 	_pointer_rearm_required = true
+	# A trigger's chorded job is let go too.
+	if _chord_trigger_action != "":
+		if main.button_bindings:
+			main.button_bindings.chord_trigger_release(_chord_trigger_action)
+		_chord_trigger_action = ""
 	if main.screen_sources:
 		main.screen_sources.cancel_browser_pointers_except()
 	# Tracking poses are discontinuous across headset removal or app pause.
@@ -120,6 +136,7 @@ func cancel_transient_interactions(reason: String = "") -> void:
 			_set_corner_color(main.grabbed_corner_screen.corner_handles[main.grabbed_corner_idx], Color.WHITE, 0.05)
 		if _corner_resize_started:
 			main.grabbed_corner_screen.end_corner_resize()
+	_release_held_panels()
 	main.grabbed_node = null
 	_carry_init = false
 	main.grabbed_bar = null
@@ -378,9 +395,29 @@ func _process_auto_primary(delta: float):
 	else:
 		_auto_reset_timer = 0.2
 
+# Gamepad mode while streaming: a trigger pulled with the ray on the game
+# (stream screen or nothing) belongs to the game. It is not a click, so
+# sweeping the ray onto the menu, keyboard or a grab bar while still holding
+# it does not press or drag them. Cleared when the trigger is let go.
+var _game_press := false
+var _trigger_was_down := false
+
+func _press_goes_to_game() -> bool:
+	var cm = main.controller_mapper
+	if cm == null or not main.is_streaming or not cm.active or not cm.is_gamepad_mode():
+		return false
+	var rc = get_active_raycast()
+	if rc == null or not rc.is_colliding():
+		return true
+	var role: StringName = PointerTarget.resolve(rc.get_collider()).role
+	return role == &"" or role == &"screen"
+
 func _is_now_clicking() -> bool:
 	if not main.is_xr_active:
 		return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	# A trigger doing its chorded job is not a click.
+	if _chord_trigger_action != "":
+		return false
 	if main._is_using_hands:
 		var aim = XRServer.get_tracker("/user/fbhandaim/" + _active_hand)
 		if aim:
@@ -390,8 +427,61 @@ func _is_now_clicking() -> bool:
 	else:
 		var hand = main.left_hand if _active_hand == "left" else main.right_hand
 		if hand:
-			return hand.get_float("trigger") > 0.5
+			var down: bool = hand.get_float("trigger") > 0.5
+			if down and not _trigger_was_down:
+				_game_press = _press_goes_to_game()
+			_trigger_was_down = down
+			if not down:
+				_game_press = false
+			return down and not _game_press
 		return false
+
+## Chord on the trigger: with the pointing controller's grip set to
+## Chord and held, pulling the trigger on a stream screen does the trigger's
+## chorded job (Buttons tab) instead of a left click, until it is let go.
+## Without a chorded job (Left Click) nothing changes. Not on the grab bar,
+## the corners, the menu or the keyboard, and not during a drag.
+var _chord_trigger_action := ""
+
+func _trigger_pulled() -> bool:
+	if not main.is_xr_active or main._is_using_hands:
+		return false
+	var hand = main.left_hand if _active_hand == "left" else main.right_hand
+	return hand != null and hand.get_float("trigger") > 0.5
+
+func _update_chord_trigger(active_raycast: RayCast3D) -> void:
+	var bb = main.button_bindings
+	var pulled := _trigger_pulled()
+	if _chord_trigger_action != "":
+		if not pulled:
+			if bb:
+				bb.chord_trigger_release(_chord_trigger_action)
+			_chord_trigger_action = ""
+		return
+	if not pulled or _trigger_was_pressed or bb == null or not main.is_streaming:
+		return
+	if main.was_clicking or main.grabbed_node != null or main.grabbed_corner_idx >= 0:
+		return
+	if not bb.chord_held(_active_hand):
+		return
+	var action: String = bb.chord_action(ButtonBindings.trigger_control(_active_hand))
+	if action == "lclick":
+		return
+	var col = active_raycast.get_collider() if active_raycast and active_raycast.is_colliding() else null
+	var t = PointerTarget.resolve(col) if col else {"role": &""}
+	if t.role != &"screen" or main.screen_sources.is_browser_screen(t.screen):
+		return
+	_chord_trigger_action = action
+	bb.chord_trigger_press(action, _active_hand)
+
+## Whether the pointing controller's grip is Chord (then it gives no
+## right click of its own; the bumper is the right click). Not in the
+## controller mapping modes: in Keyboard+Mouse the grip stays the right
+## mouse button.
+func _grip_is_chord() -> bool:
+	return main.button_bindings != null and main.button_bindings.grip_is_chord(_active_hand) \
+		and not main._is_using_hands \
+		and not (main.controller_mapper and main.controller_mapper.is_active())
 
 func _is_now_gripping() -> bool:
 	if not main.is_xr_active:
@@ -482,6 +572,7 @@ func handle_pointer_interaction():
 
 	_primary_ui_pixel = Vector2(-1, -1)
 
+	_update_chord_trigger(active_raycast)
 	var raw_clicking = _is_now_clicking()
 	var is_gripping = _is_now_gripping()
 	var input_state := "%s %s click=%s grip=%s" % ["hands" if main._is_using_hands else "controllers", _active_hand, raw_clicking, is_gripping]
@@ -552,6 +643,16 @@ func handle_pointer_interaction():
 	var on_primary_shortcut = shortcut_target.role == &"screen_shortcut" and shortcut_target.screen == main.primary_screen
 	var tab_menu = main.screen_sources.menu_for_screen(shortcut_target.screen) if shortcut_target.role == &"screen_tab" else null
 	var on_primary_tab = tab_menu != null
+	# Faint tick as the pointer moves onto a grab-bar icon (Vibration: Clicks +
+	# Hover), as for menu buttons. Not while a screen or corner is held.
+	var icon_key := ""
+	if (on_primary_shortcut or on_primary_tab) and shortcut_target.action != &"" \
+			and not main.grabbed_node and main.grabbed_corner_idx < 0:
+		icon_key = "%d:%s" % [shortcut_target.screen.get_instance_id(), String(shortcut_target.action)]
+	if icon_key != _icon_hover_key:
+		_icon_hover_key = icon_key
+		if icon_key != "":
+			main.hover_buzz(_active_hand)
 	if is_now_clicking and not main.was_clicking:
 		var col = active_raycast.get_collider() if active_raycast.is_colliding() else null
 		main._log("[PTR] press: collider=%s role=%s action=%s primary=%s grabbed=%s" % [
@@ -622,7 +723,7 @@ func handle_pointer_interaction():
 			# the second trigger pull jolts the aim. A press soon after a click and
 			# close to it goes down exactly where that click did.
 			if t0.screen == _last_click_screen and now_msec - _last_click_ms < DOUBLE_CLICK_MS \
-					and _pinch_start_pos.distance_to(_last_click_pos) <= DOUBLE_CLICK_PX:
+					and _pinch_start_pos.distance_to(_last_click_pos) <= click_slop_px(t0.screen, DOUBLE_CLICK_PX):
 				_pinch_start_pos = _last_click_pos
 			_pinch_start_screen = t0.screen
 			_click_pending_release = true
@@ -631,7 +732,7 @@ func handle_pointer_interaction():
 		main.controller_mapper.check_toggle()
 
 	if main.is_xr_active and main.is_streaming:
-		var right_click_ready = is_gripping and not _double_click_chord_active
+		var right_click_ready = is_gripping and not _double_click_chord_active and not _grip_is_chord()
 		if chord_enabled:
 			# Give a newly pressed grip 80 ms to become a chord. Also avoid
 			# starting a right-click while trigger is held outside the window;
@@ -652,6 +753,7 @@ func handle_pointer_interaction():
 				var ref = main.layout.host_ref()
 				main.stream_backend.send_mouse_position_event(host_pt.x, host_pt.y, ref.x, ref.y)
 				_rclick_start_pt = Vector2(host_pt)
+				_rclick_screen = t1.screen
 			main.stream_backend.send_mouse_button_event(7, 3)
 			main.was_right_clicking = true
 			_rclick_dragging = false
@@ -692,7 +794,7 @@ func handle_pointer_interaction():
 
 	if not main.grabbed_node and main.grabbed_corner_idx < 0:
 		for s in main.screens:
-			_set_grab_bar_color(s.grab_bar, _bar_base_color(s), 0.05)
+			_set_grab_bar_color(s.grab_bar, _bar_base_color(s), main.screen_shortcuts.idle_bar_alpha(s) if main.screen_shortcuts else 0.05)
 		main.set_comp_grab_bar_color(main.ui_viewport, Color(1, 1, 1, 0.08))
 		if main.virtual_keyboard and main.virtual_keyboard.visible:
 			main.set_comp_grab_bar_color(main.virtual_keyboard.viewport, Color(1, 1, 1, 0.08))
@@ -733,9 +835,15 @@ func handle_pointer_interaction():
 			right_laser.visible = false
 		if left_laser:
 			left_laser.visible = false
+	# One beam per hand: the layer beam. The 3D-scene beam shows only for a hand
+	# whose layer beam isn't drawn, and neither while SteamVR has the focus.
+	if right_laser and (main.pointer_away() or main.composition_controller_rays.drawn(&"right")):
+		right_laser.visible = false
+	if left_laser and (main.pointer_away() or main.composition_controller_rays.drawn(&"left")):
+		left_laser.visible = false
 	# Pointer Ray off: hide the 3D-scene beam too (only the composition-layer
 	# beam was hidden before, so the 3D one still showed when aiming at a screen).
-	if not main.settings.show_pointer_ray:
+	if not main.settings_controller.pointer_ray_shown():
 		if right_laser:
 			right_laser.visible = false
 		if left_laser:
@@ -765,6 +873,7 @@ func handle_pointer_interaction():
 			if main.contact_dot:
 				main.contact_dot.global_position = hit_point + dot_offset
 				main.contact_dot.visible = not hide_on_screen
+				main.contact_dot.scale = Vector3.ONE * _cursor_scale_at(hit_point)
 			if main.pointer_cursor:
 				main.pointer_cursor.visible = false
 			if hide_on_screen:
@@ -779,7 +888,10 @@ func handle_pointer_interaction():
 				var face = -main.pointer_cursor.global_transform.basis.z
 				var right = main.pointer_cursor.global_transform.basis.x
 				var up = main.pointer_cursor.global_transform.basis.y
-				main.pointer_cursor.global_position = hit_point + face * 0.002 + right * 0.03 - up * 0.04
+				var k := _cursor_scale_at(hit_point)
+				main.pointer_cursor.scale = Vector3.ONE * k
+				var point := PcCursorShapes.hot_spot(PcCursorShapes.ARROW)
+				main.pointer_cursor.global_position = hit_point + face * 0.002 + (right * 0.08 * PcCursorShapes.ARROW_WIDTH * (0.5 - point.x) - up * 0.08 * (0.5 - point.y)) * k
 				main.pointer_cursor.visible = true
 			if main.contact_dot:
 				main.contact_dot.visible = false
@@ -853,6 +965,12 @@ func handle_pointer_interaction():
 				motion.global_position = pixel_pos
 				motion.button_mask = MOUSE_BUTTON_MASK_LEFT if is_now_clicking else 0
 				main.ui_viewport.push_input(motion)
+				# The menu's picture is drawn when what the pointer is on
+				# changes, or while it presses (see main.wake_menu_picture()).
+				var hovered: Control = main.ui_viewport.gui_get_hovered_control()
+				if (hovered != _menu_hovered_last or is_now_clicking or main.was_clicking) and main.has_method("wake_menu_picture"):
+					main.wake_menu_picture()
+				_menu_hovered_last = hovered
 
 				if is_now_clicking and not main.was_clicking:
 					_push_ui_click(pixel_pos, true)
@@ -1085,6 +1203,8 @@ func handle_pointer_interaction():
 							if not main.ui_visible:
 								main._anchor_to_primary(main.ui_panel_3d, main._ui_saved_offset, main._ui_saved_rot_y, main._ui_saved_rot_x)
 							main.grab_group_start_transforms[main.ui_panel_3d] = main.ui_panel_3d.global_transform
+					elif main.device_is_steam_frame:
+						_hold_panels_in_place()
 				_set_grab_bar_color(parent, _bar_base_color(parent.get_parent()), 0.3)
 				main.was_clicking = true
 			return
@@ -1162,7 +1282,7 @@ func process_pointer_frame(delta: float):
 	if main.screen_shortcuts:
 		main.screen_shortcuts.begin_pointer_frame(delta)
 	_update_active_hand()
-	if not _pointer_input_ready(_active_pointer_tracked(), _pointer_controls_held()):
+	if main.pointer_away() or not _pointer_input_ready(_active_pointer_tracked(), _pointer_controls_held()):
 		if main.was_clicking or main.was_right_clicking or main.grabbed_node or _other_hand_clicking:
 			cancel_transient_interactions("pointer tracking unavailable or awaiting release")
 		pointer_on_ui = false
@@ -1171,6 +1291,11 @@ func process_pointer_frame(delta: float):
 		if main.screen_shortcuts: main.screen_shortcuts.set_hover(&"")
 		if main.pointer_cursor: main.pointer_cursor.visible = false
 		if main.composition_pointers: main.composition_pointers.hide_primary()
+		# The 3D-scene beams too (set only further on, they would stay as they were).
+		var r_beam = main.get_node_or_null("%Laser")
+		if r_beam: r_beam.visible = false
+		var l_beam = main.left_hand_raycast.get_node_or_null("Laser") if main.left_hand_raycast else null
+		if l_beam: l_beam.visible = false
 		_hide_other_hand_ui()
 		_apply_ui_hover_states()
 		return
@@ -1181,6 +1306,12 @@ func process_pointer_frame(delta: float):
 	var pointer_screen: VRScreen = null
 	if pointer_ray and pointer_ray.is_colliding():
 		pointer_screen = PointerTarget.resolve(pointer_ray.get_collider()).screen
+	# On the Frame, the gaps between the icons hit nothing, and going from an
+	# icon into a gap would count as leaving the screen, which restarts the
+	# steadying and makes the cursor jump. Near a screen counts as on it.
+	if pointer_screen == null and main.device_is_steam_frame and pointer_ray:
+		var near: Dictionary = main.cursor_near_screen(pointer_ray)
+		if not near.is_empty(): pointer_screen = near["screen"]
 	if pointer_screen != _last_pointer_screen:
 		main._reset_steady_filter()
 		_last_pointer_screen = pointer_screen
@@ -1204,9 +1335,9 @@ func _prioritize_tab_overlay() -> void:
 	if not ray or not ray.is_inside_tree(): return
 	# A resting controller's ray is switched off (main._apply_hand_rest()).
 	# force_raycast_update() works on a switched-off ray too, and this runs
-	# every frame, so since 0.9 a resting controller went on pointing: with
-	# Cursor Follow its tracking jitter kept pulling the PC's cursor back
-	# while the PC's own mouse was being used (5k test).
+	# every frame, so a resting controller would go on pointing: with Cursor
+	# Follow its tracking jitter would keep pulling the PC's cursor back while
+	# the PC's own mouse is being used.
 	if not ray.enabled: return
 	ray.force_raycast_update()
 	if not ray.is_colliding(): return
@@ -1246,6 +1377,13 @@ func _reveal_contextual_screen_controls() -> void:
 		if target.role in [&"grab_bar", &"corner", &"screen_shortcut", &"screen_tab"]:
 			main.screen_shortcuts.reveal_controls(target.screen)
 			return
+	# Steam Frame: pointing near the bar and icons (on nothing, just
+	# off their hit areas) shows them too.
+	if main.device_is_steam_frame:
+		var band_screen := _screen_with_bar_near(get_active_raycast())
+		if band_screen:
+			main.screen_shortcuts.reveal_controls(band_screen)
+			return
 	# Shows the screen's grab bar while pointing at it, without its corner handles.
 	# (Not on the Steam Frame, where the bar only shows when pointing near it.)
 	var active_ray := get_active_raycast()
@@ -1253,6 +1391,22 @@ func _reveal_contextual_screen_controls() -> void:
 		var pointed := PointerTarget.resolve(active_ray.get_collider())
 		if pointed.role == &"screen":
 			main.screen_shortcuts.point_at(pointed.screen)
+
+## The screen whose bar band (ScreenShortcutBar.reveal_band) the ray points
+## into, when the ray hits nothing else.
+func _screen_with_bar_near(ray: RayCast3D) -> VRScreen:
+	if ray == null or not ray.enabled or ray.is_colliding():
+		return null
+	for s in main.screens:
+		if s == null or not s.visible or s.grab_bar == null or s.mesh_size.x <= 0.0:
+			continue
+		var hit: Dictionary = main.ray_on_screen_plane(ray, s)
+		if hit.is_empty():
+			continue
+		var p: Vector3 = s.to_local(hit["point"])
+		if ScreenShortcutBar.reveal_band(s.mesh_size, s.grab_bar.position.y).has_point(Vector2(p.x, p.y)):
+			return s
+	return null
 
 func _is_hand_on_screen(hand: String) -> bool:
 	var rc = main.hand_raycast if hand == "right" else main.left_hand_raycast
@@ -1274,7 +1428,7 @@ func _process_other_hand_ui():
 		_hide_other_hand_ui()
 		return
 	var other = "left" if _active_hand == "right" else "right"
-	if not controller_pose_valid(main.left_hand if other == "left" else main.right_hand):
+	if not _controller_usable(other):
 		_hide_other_hand_ui()
 		return
 	var rc = _get_hand_raycast(other)
@@ -1319,7 +1473,10 @@ func _process_other_hand_ui():
 	if main.left_contact_dot:
 		main.left_contact_dot.visible = false
 	if main.comp.in_use and main.composition_pointers.has_secondary():
-		main.composition_pointers.show_secondary(hit_pos, main.xr_camera.global_position)
+		if _secondary_cursor_allowed():
+			main.composition_pointers.show_secondary(hit_pos, main.xr_camera.global_position)
+		else:
+			main.composition_pointers.hide_secondary()
 		if main.left_comp_cursor:
 			main.left_comp_cursor.visible = false
 	elif main.left_comp_cursor:
@@ -1337,7 +1494,12 @@ func _process_other_hand_ui():
 		motion.global_position = pixel_pos
 		motion.button_mask = MOUSE_BUTTON_MASK_LEFT if (hand and hand.get_float("trigger") > 0.5) else 0
 		wv.push_input(motion)
+		var hovered_2: Control = wv.gui_get_hovered_control()
+		if (hovered_2 != _menu_hovered_last_2 or motion.button_mask != 0 or _other_hand_clicking) and main.has_method("wake_menu_picture"):
+			main.wake_menu_picture()
+		_menu_hovered_last_2 = hovered_2
 	if hand and hand.get_float("trigger") > 0.5:
+		_secondary_used_ms = Time.get_ticks_msec()
 		if not _other_hand_clicking:
 			_other_hand_clicking = true
 			_secondary_press_viewport = wv
@@ -1353,6 +1515,27 @@ func _process_other_hand_ui():
 	elif _other_hand_clicking:
 		_end_secondary_press(pixel_pos)
 
+## Steam Frame: the other hand's pointer circle (a layer of its own) gives way
+## to the controllers drawn as layers, in use or not: it is drawn only if there is room for it and the controllers' pair, never
+## pushing them back behind the screens (that hand's ray still shows where
+## it points). SECONDARY_IN_USE_MS is kept for its timing only.
+const SECONDARY_IN_USE_MS := 4000
+var _secondary_used_ms := -100000
+func _secondary_cursor_allowed() -> bool:
+	if not MenuSchema._IS_FRAME:
+		return true
+	var cl = main.get("controller_layers")
+	var census = main.get("layer_census")
+	if cl == null or census == null or not cl.wanted_now:
+		return true
+	var layer = main.composition_pointers.secondary_cursor_layer
+	var needed: int = census.held_count()
+	if layer == null or layer.layer_viewport == null:
+		needed += 1
+	if not cl.holding_first_pair():
+		needed += 2
+	return needed <= census.effective_limit
+
 func _end_secondary_press(pixel_pos := Vector2.ZERO):
 	if not _other_hand_clicking:
 		return
@@ -1364,6 +1547,8 @@ func _end_secondary_press(pixel_pos := Vector2.ZERO):
 	btn.pressed = false
 	if is_instance_valid(_secondary_press_viewport):
 		_secondary_press_viewport.push_input(btn)
+		if _secondary_press_viewport == main.ui_viewport and main.has_method("wake_menu_picture"):
+			main.wake_menu_picture()
 	if _secondary_press_was_keyboard and main.virtual_keyboard:
 		main.virtual_keyboard.handle_secondary_key(pixel_pos, false)
 	_secondary_press_viewport = null
@@ -1517,34 +1702,10 @@ func handle_grab():
 		hand_delta = _grab_own
 	var depth = hand_delta.dot(main.grab_forward) * main.grab_forward
 	var lateral = hand_delta - depth
-	if main.device_is_steam_frame and is_panel:
-		# Long press (hold still on the grab bar or an empty spot): put the
-		# menu or keyboard back in its default place.
-		if _grab_started_ms == 0:
-			_grab_started_ms = Time.get_ticks_msec()
-			_grab_reset_done = false
-		if _grab_reset_done:
-			if not _is_now_clicking():
-				_end_grab()
-				return
-			# Keep holding (about 3 s): bring it right in front of your eyes.
-			if not _grab_view_done and _grab_started_ms > 0 and Time.get_ticks_msec() - _grab_started_ms > LONG_LONG_PRESS_MS:
-				_grab_view_done = true
-				main.buzz(_active_hand, 0.6, 0.06)
-				main.bring_to_view(main.grabbed_node, 0.8 if main.grabbed_node == main.ui_panel_3d else 0.6)
-			return
-		if hand_delta.length() > 0.03:
-			_grab_started_ms = -1  # moved: no reset for this grab
-		elif _grab_started_ms > 0 and Time.get_ticks_msec() - _grab_started_ms > LONG_PRESS_MS:
-			_grab_reset_done = true
-			_grab_view_done = false
-			main.buzz(_active_hand, 0.4, 0.04)
-			if main.grabbed_node == main.ui_panel_3d:
-				main.reset_ui_position()
-			else:
-				main.virtual_keyboard.reset_to_default()
-			main._log("[GRAB] Long press: %s back to its default place" % ("menu" if main.grabbed_node == main.ui_panel_3d else "keyboard"))
-			return
+	# Holding still on the menu or keyboard doesn't send it back to its
+	# default spot: a press held while deciding where to drag it would do
+	# that by surprise. The icons under the screen and the Menu and Keyboard
+	# buttons still do it.
 	if stepped:
 		if is_panel:
 			_grab_limit(GRAB_NEAREST_PANEL, GRAB_FARTHEST_PANEL)
@@ -1607,7 +1768,6 @@ func handle_grab():
 
 	if main.grabbed_node is VRScreen:
 		main.comp.update_cylinder_params()
-		main._debug_log_cyl("grab")
 
 	var still_clicking = _is_now_clicking()
 	if not still_clicking:
@@ -1741,10 +1901,6 @@ func _frame_orient_grabbed(active_raycast: RayCast3D, cam_pos: Vector3) -> void:
 	var br := Basis(bt.z, roll) * bt
 	node.global_transform = Transform3D(br * Basis.from_scale(_orient_scale), pos)
 
-var _grab_started_ms := 0
-var _grab_reset_done := false
-var _grab_view_done := false
-
 # --- Steam Frame: how a grab moves things --------------------------------------
 # A grab multiplies the hand's movement (x6 sideways, x12 toward/away for a
 # screen). Upstream measures that movement in the room, from where the grab
@@ -1784,9 +1940,9 @@ var _carry_prev_hand_basis_ok := false
 
 # hand_pos is the controller's front end, which swings a few centimetres
 # toward or away from you whenever the wrist bends (to tilt or roll what is
-# held). Times 12 that pushed a screen 10 to 30 cm, and the menu and keyboard
-# with it, where it shows: tilting the screen moved them nearer and farther
-# (5p). So of each step's toward/away movement, the part a wrist turn of that
+# held). Times 12 that would push a screen 10 to 30 cm, and the menu and
+# keyboard with it: tilting the screen would move them nearer and farther.
+# So of each step's toward/away movement, the part a wrist turn of that
 # size could have made (the turn's angle times this lever) is not counted.
 # A straight push or pull doesn't turn the controller and is counted in full.
 const GRAB_WRIST_LEVER := 0.12
@@ -1928,22 +2084,94 @@ func _grab_stick_distance() -> void:
 	var hand: XRController3D = main.left_hand if _active_hand == "left" else main.right_hand
 	if hand == null:
 		return
-	var y: float = hand.get_vector2("primary").y
-	if absf(y) < GRAB_STICK_DEADZONE:
-		return
+	var stick: Vector2 = hand.get_vector2("primary")
 	var off: Vector3 = _grab_pos - main.xr_camera.global_position
 	var dist: float = off.length()
 	if dist < 0.01:
 		return
+	# With the grip held as well (the roll hold), the stick moves the
+	# grabbed thing up, down, left and right instead, at the same angle per
+	# second whatever the distance: fine placement without moving the arm.
+	if hand.get_float("grip") > 0.6:
+		var dt: float = main.get_process_delta_time()
+		# "Up" is the grabbed thing's own up, as seen from you: toward its top
+		# edge, across your view. The screen's grab keeps that in _orient_up;
+		# the menu and keyboard take their own (the room's up would push them
+		# toward the ceiling when lying down). The screen too goes by its
+		# actual top edge, roll included, so a rolled screen moves along its
+		# roll as the menu and keyboard do.
+		var own_up: Vector3 = main.grabbed_node.global_transform.basis.y.normalized()
+		var up: Vector3 = view_up(own_up, off / dist)
+		var right: Vector3 = (off / dist).cross(up).normalized()
+		if right.length() < 0.5:
+			return
+		_grab_pos += up * dist * stick_shift(stick.y) * GRAB_STICK_SHIFT_RATE * dt
+		_grab_pos += right * dist * stick_shift(stick.x) * GRAB_STICK_SHIFT_RATE * dt
+		return
+	var y: float = stick.y
+	if absf(y) < GRAB_STICK_DEADZONE:
+		return
 	var tilt: float = (absf(y) - GRAB_STICK_DEADZONE) / (1.0 - GRAB_STICK_DEADZONE) * signf(y)
 	_grab_pos += off / dist * (dist * exp(tilt * GRAB_STICK_RATE * main.get_process_delta_time()) - dist)
+
+## `own_up` with the part along the line of sight taken out, so "up" moves
+## across the view and never toward or away; the room's up if that leaves
+## nothing (looking straight along the thing's up).
+static func view_up(own_up: Vector3, sight: Vector3) -> Vector3:
+	var across := own_up - sight * own_up.dot(sight)
+	if across.length() > 0.2:
+		return across.normalized()
+	across = Vector3.UP - sight * sight.y
+	return across.normalized() if across.length() > 0.2 else Vector3.FORWARD
+
+## About 20 degrees a second at full tilt: across a 6 m screen's height in a
+## couple of seconds, a few centimetres with a nudge.
+const GRAB_STICK_SHIFT_RATE := 0.35
+
+## A stick axis past the dead zone, scaled 0 to 1 with its sign; squared so a
+## small push moves slowly.
+static func stick_shift(v: float) -> float:
+	if absf(v) < GRAB_STICK_DEADZONE:
+		return 0.0
+	var t: float = (absf(v) - GRAB_STICK_DEADZONE) / (1.0 - GRAB_STICK_DEADZONE)
+	return t * t * signf(v)
 
 ## True while the thumbstick of `hand` ("left"/"right") is steering a grab's
 ## distance, so it shouldn't also scroll the PC or reach a game.
 func grab_owns_stick(hand: String) -> bool:
 	return hand == _active_hand and main.get("grabbed_node") != null and main.get("device_is_steam_frame") == true
 
+## Menu & Keyboard Follow Off: the menu and keyboard stay where they are in
+## the room while the screen moves. Their spots are kept relative to the
+## screen, so a hidden one used to come back wherever the screen went (far
+## off by a pushed-away screen, or behind you after pulling it in).
+var _held_panels := {}
+
+func _hold_panels_in_place() -> void:
+	_held_panels.clear()
+	var kb = main.virtual_keyboard
+	if kb and (kb.visible or kb._has_saved_offset):
+		if not kb.visible:
+			kb.anchor_to_saved_offset()
+		_held_panels[kb] = kb.global_transform
+	if main.ui_panel_3d and (main.ui_visible or main._ui_has_saved_offset):
+		if not main.ui_visible:
+			main._anchor_to_primary(main.ui_panel_3d, main._ui_saved_offset, main._ui_saved_rot_y, main._ui_saved_rot_x)
+		_held_panels[main.ui_panel_3d] = main.ui_panel_3d.global_transform
+
+func _release_held_panels() -> void:
+	for p in _held_panels:
+		if not is_instance_valid(p):
+			continue
+		p.global_transform = _held_panels[p]
+		if p == main.ui_panel_3d:
+			main._save_ui_offset()
+		elif p.has_method("_save_offset"):
+			p._save_offset()
+	_held_panels.clear()
+
 func _end_grab() -> void:
+	_release_held_panels()
 	if main.device_is_steam_frame and main.grabbed_node == main.primary_screen and main.xr_camera and _orient_init:
 		var head: Vector3 = main.xr_camera.global_position
 		var at: Transform3D = main.primary_screen.global_transform
@@ -1973,8 +2201,6 @@ func _end_grab() -> void:
 	_orient_init = false
 	_carry_init = false
 	_roll_grip_active = false
-	_grab_started_ms = 0
-	_grab_reset_done = false
 	main.state_manager.save_state()
 
 # Snaps s (a grabbed, non-primary, grid-mode screen) to the nearest free grid
@@ -2034,6 +2260,8 @@ func _push_ui_click(pos: Vector2, pressed: bool):
 	event.pressed = pressed
 	event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
 	main.ui_viewport.push_input(event)
+	if main.has_method("wake_menu_picture"):
+		main.wake_menu_picture()
 	if not pressed:
 		var focused = main.ui_viewport.gui_get_hovered_control()
 		if focused and not (focused is BaseButton) and focused.get_parent() is BaseButton:
@@ -2107,16 +2335,93 @@ const RIGHT_DRAG_START := 0.0125 # of the stream's width: 24 px at 1920
 var _rclick_start_pt := Vector2(-1, -1)
 var _rclick_dragging := false
 
+var _rclick_screen = null
+
 func _right_click_holding_still(host_pt) -> bool:
+	if Time.get_ticks_msec() < _hold_cursor_until_ms:
+		return true # a click from a controller button, still settling
 	if not main.was_right_clicking or _rclick_dragging or _rclick_start_pt.x < 0.0:
 		return false
-	if Vector2(host_pt).distance_to(_rclick_start_pt) > main.layout.host_ref().x * RIGHT_DRAG_START:
+	if Vector2(host_pt).distance_to(_rclick_start_pt) > click_slop_px(_rclick_screen, main.layout.host_ref().x * RIGHT_DRAG_START):
 		_rclick_dragging = true
 		return false
 	return true
 
+## Steam Frame: how far a press may stray and still count as the same spot
+## (the second click of a double click; a right click that isn't a drag). The
+## fixed `base` (24 px at 1920) is a sliver of a degree on a large or far
+## screen, and with Cursor Steady low or off the aim shakes more than that,
+## so it is at least about a degree of the view, whatever the screen's size
+## and distance.
+const CLICK_SLOP_ANGLE := 0.02 # radians, a little over a degree
+
+func click_slop_px(screen, base: float) -> float:
+	if not main.device_is_steam_frame or screen == null or not (screen is VRScreen) or main.xr_camera == null:
+		return base
+	return maxf(base, slop_px_for(main.xr_camera.global_position.distance_to(screen.global_position),
+		screen.mesh_size.x, float(main.layout.host_ref().x)))
+
+static func slop_px_for(distance: float, screen_width: float, host_width: float) -> float:
+	if screen_width <= 0.0:
+		return 0.0
+	return distance * CLICK_SLOP_ANGLE / screen_width * host_width
+
+## A click from a controller button (ButtonBindings._spaced_click): Cursor
+## Follow leaves the PC cursor where the click is until this time, so the
+## aim shaking between press and release can't turn it into a drag.
+var _hold_cursor_until_ms := 0
+
+func hold_cursor_for(ms: int) -> void:
+	_hold_cursor_until_ms = maxi(_hold_cursor_until_ms, Time.get_ticks_msec() + ms)
+
+## Steam Frame: the cursors drawn in the scene (over the grab bar, the
+## icons, the menu) grow with distance and Cursor Size like the one on the
+## screen's layer (CompositionPointerLayers.far_cursor_scale).
+func _cursor_scale_at(hit_point: Vector3) -> float:
+	if not main.device_is_steam_frame or main.xr_camera == null:
+		return 1.0
+	return CompositionPointerLayers.far_cursor_scale(main.xr_camera.global_position.distance_to(hit_point)) \
+		* main.composition_pointers.size_scale
+
+## Steam Frame, Cursor Follow: Capacitive Touch: moves the PC's cursor to
+## `point` on `screen`, where a sleeping controller points, and says whether
+## it is there. Only its position is sent; that controller's ray stays off, so
+## it can't click, drag or take hold of anything. Not with PC Cursor, not once
+## the controller lies still (HAND_REST_THRESHOLD) or is out of the headset's
+## sight, and not while the PC's own mouse moves (known with Hide PC Cursor on).
+func follow_asleep(screen: VRScreen, point: Vector3) -> bool:
+	if not main.is_streaming or not main.is_xr_active or main.stream_backend == null or screen == null \
+			or main.settings.cursor_mode == AppSettings.CURSOR_MODE_HIDDEN or not main.settings.cursor_follow \
+			or main.screen_sources.is_browser_screen(screen) or main.settings_controller.pc_mouse_in_use() \
+			or main.was_clicking or main.was_right_clicking or _click_pending_release \
+			or main.grabbed_node != null or main.grabbed_corner_idx >= 0 \
+			or Time.get_ticks_msec() < _hold_cursor_until_ms \
+			or (main.tracking_guard != null and main.tracking_guard.is_lost(_active_hand)) \
+			or (main.virtual_keyboard and main.virtual_keyboard.trackpad_active) \
+			or (main.controller_mapper and main.controller_mapper.is_active()):
+		return false
+	var uv: Vector2 = screen.hit_point_to_uv(point)
+	var at = main.layout.uv_to_host_point(screen.monitor, Vector2(_stereo_click_uv_x(screen, uv.x), uv.y))
+	if _cursor_parked and Vector2(at).distance_to(Vector2(_parked_at_pointer)) <= 24.0:
+		return false
+	if float(main._asleep_still.get(_active_hand, INF)) >= main.HAND_REST_THRESHOLD:
+		return not _cursor_parked and Vector2(at).distance_to(Vector2(_last_follow_pt)) <= 24.0
+	_cursor_parked = false
+	if at != _last_follow_pt:
+		var ref = main.layout.host_ref()
+		main.stream_backend.send_mouse_position_event(at.x, at.y, ref.x, ref.y)
+		_last_follow_pt = at
+	return true
+
 func is_cursor_following() -> bool:
-	return main.settings.cursor_follow or main.settings.cursor_mode == 2
+	# Touch VR Cursor: Stay Active: the pointer goes on working, but with
+	# PC Cursor the PC's cursor doesn't follow a controller no finger is on.
+	# With Circle and Pointer it does, until the PC's own mouse moves.
+	if main.settings.put_down_pointer == AppSettings.PUT_DOWN_STAYS and bool(main._hand_put_down.get(_active_hand, false)):
+		return main.settings.cursor_follow and main.settings.cursor_mode != AppSettings.CURSOR_MODE_HIDDEN \
+			and not main.settings_controller.pc_mouse_in_use()
+	# Cursor Follow is kept as chosen with every Cursor Type, PC Cursor too.
+	return main.settings.cursor_follow
 
 func _compute_parallax_shift(uv_x: float) -> float:
 	if not main.depth_estimator or not main.depth_estimator.depth_texture:
@@ -2213,6 +2518,11 @@ func _ui_stick_scroll() -> bool:
 			if whole != 0:
 				sc.scroll_vertical -= whole
 				_ui_scroll_accum -= whole
+				# Scrolling redraws the menu's picture (it is paced, and without
+				# this the stick's scrolling wouldn't wake it, so the page would
+				# jump).
+				if main.has_method("wake_menu_picture"):
+					main.wake_menu_picture()
 			return true
 	return true
 

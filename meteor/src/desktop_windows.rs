@@ -9,7 +9,7 @@ use windows_sys::Win32::System::Registry::{
 };
 
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-const VALUE: &str = "Nightfall Meteor";
+const VALUE: &str = crate::config::WINDOWS_NAME;
 
 fn registry_text(key:HKEY,name:&str)->Option<String> {
     let name=wide(name);let mut kind=0;let mut size=0;
@@ -105,13 +105,12 @@ pub fn attach_parent_console_if_needed() {
 
 /// Windows equivalent of the Linux `desktop::host_pairing_popup()`.
 /// Shows a balloon notification with the PIN; approve/reject live in the tray
-/// right-click menu and balloon click.
+/// right-click menu.
 ///
 /// Steam Frame port: and a window in front of everything that asks. Windows
 /// keeps notifications back while something is full screen or Do Not Disturb
-/// is on, and a request only lasts a minute: on 2026-11-18 four requests in a
-/// row went unanswered because nothing on the PC's screen said one was
-/// waiting.
+/// is on, and a request only lasts a minute: with nothing on the PC's screen
+/// saying one is waiting, requests go unanswered.
 pub async fn host_pairing_popup(pairing: std::sync::Arc<crate::host::pairing::Pairing>, request: String) {
     let Some(pending) = pairing.pending().filter(|pending| pending.id == request) else { return };
     crate::tray_windows::queue_pairing_balloon(&pending.pin);
@@ -127,12 +126,25 @@ pub async fn host_pairing_popup(pairing: std::sync::Arc<crate::host::pairing::Pa
     }
 }
 
+const PAIRING_WINDOW_TITLE: &str = "Nightfall Frame Meteor: pair a headset?";
+
+/// Brings the window that asks to the front, if it is open. Answers nothing.
+pub fn show_pairing_window() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SetForegroundWindow};
+    let title = wide(PAIRING_WINDOW_TITLE);
+    // SAFETY: the title is NUL-terminated and outlives the call.
+    unsafe {
+        let window = FindWindowW(std::ptr::null(), title.as_ptr());
+        if !window.is_null() { SetForegroundWindow(window); }
+    }
+}
+
 /// Asks in a window that stays on top. Some(true) for Yes, Some(false) for
 /// No, None if the window was closed some other way.
 fn ask_to_pair(pin: &str) -> Option<bool> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{IDNO, IDYES, MB_ICONQUESTION, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW};
     let text = wide(&pairing_question(pin));
-    let title = wide("Nightfall Meteor: pair a headset?");
+    let title = wide(PAIRING_WINDOW_TITLE);
     // SAFETY: both strings are NUL-terminated and outlive the call; no owner window.
     let answer = unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_YESNO | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND) };
     if answer == IDYES {
@@ -158,6 +170,16 @@ fn wide(text: &str) -> Vec<u16> {
 fn command() -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| format!("can't find Meteor's executable: {e}"))?;
     Ok(format!("\"{}\"", exe.display()))
+}
+
+/// Steam Frame port: Setup's "Run Meteor with administrator rights" leaves
+/// this file beside the exe, and starts Meteor through a scheduled task that
+/// runs with the highest rights at sign-in (Windows doesn't start a program
+/// that needs administrator rights from the Run key).
+pub const ADMIN_MARKER: &str = "run-as-administrator";
+
+pub fn admin_start_installed() -> bool {
+    std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join(ADMIN_MARKER).exists())).unwrap_or(false)
 }
 
 pub fn autostart_enabled() -> bool {

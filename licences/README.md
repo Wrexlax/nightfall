@@ -21,6 +21,10 @@ Collected on 2026-10-08 from the sources the release builds use:
 | `ncnn.txt` | ncnn's `LICENSE.txt` (Linux builds) |
 | `whisper.cpp.txt` | whisper.cpp v1.9.5's `LICENSE` (Steam Frame build; added 2026-11-17, the same text the package carries as `LICENSE-whisper.cpp.txt`) |
 | `glslang.txt` | glslang's `LICENSE.txt` as ncnn bundles it (Steam Frame build; the package's `LICENSE-glslang.txt`) |
+| `stars.txt` | The package's `NOTICE-stars.txt`: the credit for the stars in the Artemis backgrounds, which are for non-commercial use only |
+| `eso-milky-way.txt`, `nasa-earth.txt` | The package's `NOTICE-eso.txt` and `NOTICE-earth.txt`: the credits for the pictures in the Artemis backgrounds |
+| `breeze-cursors.txt` | The package's `LICENSE-breeze-cursors.txt`: the credit for the VR cursor's shapes, with breeze 6.6.5's `cursors/Breeze_Light/COPYING-ICONS` |
+| `moon-terrain.txt` | The package's `NOTICE-moon-terrain.txt`: the credits for the land in the Artemis backgrounds |
 
 Checked 2026-10-08 against the APK's LiteRT 1.4.2 libraries
 (`libtensorflowlite_jni.so`, `libtensorflowlite_gpu_jni.so`): their own

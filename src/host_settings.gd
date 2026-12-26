@@ -9,6 +9,9 @@ const HOST_STATE_VERSION := 1
 
 var stream_fps: int = 60
 var resolution_scale_pct: int = 100
+## The Resolution hasn't been chosen yet on a new install: it goes to the
+## percentage closest to 1080 lines (HostSettings.start_pct).
+var resolution_start: bool = false
 var native_resolution: Vector2i = Vector2i(1920, 1080)
 var is_polaris_host: bool = false
 var resolution_idx: int = 1
@@ -47,7 +50,7 @@ var ai_3d_depth_sync: bool = false
 ## Native Android boundary alignment and tangent-only contour cleanup.
 var ai_3d_edge_alignment: bool = true
 var ai_3d_contour_cleanup: bool = true
-## The user picked an on-device model while this host's Nightfall Meteor
+## The user picked an on-device model while this host's Nightfall Frame Meteor
 ## offered depth; stays until they pick Meteor again.
 var ai_3d_meteor_declined: bool = false
 ## True when Meteor's bundled host has the SunshineVDD virtual display driver
@@ -68,3 +71,13 @@ static func separation_valid(pct: int) -> bool:
 
 static func convergence_valid(pct: int) -> bool:
 	return pct >= 0 and pct <= 100 and pct % 5 == 0
+
+## The option that brings a PC's picture closest to 1920x1080, going by its
+## shorter side (several monitors side by side are wide, not tall). Never more
+## than the PC's own size.
+static func start_pct(options: Array, native: Vector2i) -> int:
+	var best: int = options[0]
+	for pct in options:
+		if absf(mini(native.x, native.y) * pct / 100.0 - 1080.0) < absf(mini(native.x, native.y) * best / 100.0 - 1080.0):
+			best = pct
+	return best

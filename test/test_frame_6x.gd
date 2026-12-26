@@ -20,8 +20,8 @@ func _init() -> void:
 	assert(next.call(true, false, 7) == meteor)
 	# One label for each of the native engine's models: two on the processor,
 	# and the graphics-chip test (7j), which joins the cycle only where it is there.
-	assert(SettingsController.FRAME_DEPTH_LABELS.size() == 3)
-	assert(SettingsController.FRAME_DEPTH_LABELS[SettingsController.FRAME_DEPTH_GPU_MODEL] == "Headset: GPU")
+	assert(SettingsController.FRAME_DEPTH_LABELS.size() == 9)  # 9k: three EdgePad trial choices after the first three: three more on the graphics chip
+	assert(SettingsController.FRAME_DEPTH_LABELS[SettingsController.FRAME_DEPTH_GPU_MODEL] == "Headset: Detail 512")  # Named by size; the chip is on its own button
 	assert(SettingsController.next_frame_depth_choice(false, false, 1, 3) == 2, "Light to GPU where the GPU model is offered")
 	assert(SettingsController.next_frame_depth_choice(false, false, 2, 3) == 0)
 	assert(SettingsController.next_frame_depth_choice(true, false, 2, 3) == meteor)

@@ -80,6 +80,8 @@ public:
     Ref<DepthBridge> get_depth_bridge() const;
 
     int get_frames_dropped() const;
+
+    int get_network_frames_lost() const;
     int get_frames_decoded() const;
     int get_presented_frame_number() const;
     int get_decode_queue_size() const;
@@ -88,6 +90,8 @@ public:
     void set_second_link(const String &address);
     void set_second_link_choice(int choice, int rev);
     void set_second_link_watch(bool enabled);
+    void set_scan_guard_hold(bool hold);
+    void set_scan_guard_wanted(bool wanted);
     bool request_keyframe();
     void set_second_link_control(bool enabled);
     Dictionary get_second_link_stats() const;

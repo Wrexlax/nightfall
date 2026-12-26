@@ -168,6 +168,21 @@ func _init(p_main):
 	# (checked once the layer is created) is the real signal.
 	equirect_available = ClassDB.class_exists("OpenXRCompositionLayerEquirect")
 
+## Steam Frame: whether SteamVR offers curved (cylinder) layers, asked of a
+## cylinder layer made only for the question. SteamVR 2.18 doesn't; 2.19.1
+## added them ("XR_KHR_composition_layer_cylinder support on PC and Steam
+## Frame"). When offered, a curved screen and its grab bar and icons are
+## curved layers SteamVR draws at the display's sharpness (curved_layer);
+## otherwise they are drawn in the 3D scene.
+var curved_layers_offered := false
+func log_curved_layer_support() -> void:
+	var probe := OpenXRCompositionLayerCylinder.new()
+	curved_layers_offered = probe.is_natively_supported()
+	probe.free()
+	curved_layer = FRAME_CURVED_LAYER or curved_layers_offered
+	main._log("[COMP] curved (cylinder) layers: %s by SteamVR%s" % ["offered" if curved_layers_offered else "not offered",
+		"; a curved screen is a curved layer" if curved_layer else "; a curved screen is drawn in the 3D scene"])
+
 # Steam Frame: SteamVR has no cylinder layers but does support quads, so the
 # per-screen composition layers (mono + left/right eye) are flat quads there.
 func _new_screen_layer() -> Node3D:
@@ -265,10 +280,14 @@ func setup_screen(s: VRScreen, with_stereo: bool = true):
 	s.comp_cylinder.set_alpha_blend(false)
 	s.comp_cylinder.visible = false
 	main.xr_origin.add_child(s.comp_cylinder)
+	# On the Frame this layer can be a quad (see _new_screen_layer()), so the
+	# line names the kind it is. Whether
+	# SteamVR offers curved layers is logged once by log_curved_layer_support().
+	var kind := "Quad" if s.comp_cylinder is OpenXRCompositionLayerQuad else "Cylinder"
 	if s.comp_cylinder.is_natively_supported():
-		main._log("[COMP] Cylinder layer natively supported (%s)" % s.monitor_id)
+		main._log("[COMP] %s layer natively supported (%s)" % [kind, s.monitor_id])
 	else:
-		main._log("[COMP] Cylinder layer NOT natively supported (%s)" % s.monitor_id)
+		main._log("[COMP] %s layer NOT natively supported (%s)" % [kind, s.monitor_id])
 
 	s.comp_viewport = SubViewport.new()
 	s.comp_viewport.name = "CompViewport_%s" % s.monitor_id
@@ -479,7 +498,7 @@ func hide_loading_dots():
 func _make_cursor_texture_rect() -> TextureRect:
 	var r = TextureRect.new()
 	r.name = "CompStreamCursor"
-	r.texture = load("res://src/assets/mouse_pointer_01.png")
+	r.texture = PcCursorShapes.texture(PcCursorShapes.ARROW)
 	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	r.visible = false
@@ -497,6 +516,8 @@ func _make_cursor_circle_rect() -> ColorRect:
 	return r
 
 func setup():
+	if main.device_is_steam_frame:
+		log_curved_layer_support()
 	if not available:
 		main._log("[COMP] OpenXRCompositionLayerCylinder not available")
 		return
@@ -581,27 +602,7 @@ func _setup_notice() -> void:
 	notice_viewport.size = Vector2i(1200, 240)
 	notice_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	main.add_child(notice_viewport)
-	var panel := Panel.new()
-	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.05, 0.08, 0.85)
-	style.set_corner_radius_all(28)
-	style.border_color = Color(1.0, 0.72, 0.25, 0.9)
-	style.set_border_width_all(3)
-	panel.add_theme_stylebox_override("panel", style)
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	notice_viewport.add_child(panel)
-	notice_label = Label.new()
-	notice_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	notice_label.offset_left = 30
-	notice_label.offset_right = -30
-	notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	notice_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	notice_label.add_theme_font_size_override("font_size", 36)
-	notice_label.add_theme_color_override("font_color", Color.WHITE)
-	notice_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(notice_label)
+	notice_label = _fill_notice(notice_viewport)
 	if main.device_is_steam_frame:
 		# Steam Frame: a free-floating popup on its own top-most layer, in
 		# front of you rather than drawn into the screen, so it shows on a
@@ -634,25 +635,37 @@ func _setup_notice() -> void:
 		target.bezel.add_child(rect)
 		notice_rects.append({"rect": rect, "viewport": target.viewport})
 
+func _fill_notice(viewport: SubViewport) -> Label:
+	var panel := Panel.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.05, 0.08, 0.85)
+	style.set_corner_radius_all(28)
+	style.border_color = Color(1.0, 0.72, 0.25, 0.9)
+	style.set_border_width_all(3)
+	panel.add_theme_stylebox_override("panel", style)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	viewport.add_child(panel)
+	var label := Label.new()
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.offset_left = 30
+	label.offset_right = -30
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", 36)
+	label.add_theme_color_override("font_color", Color.WHITE)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(label)
+	return label
+
 func show_notice(text: String, seconds: float = 5.0) -> void:
 	_setup_notice()
 	if not notice_viewport:
 		return
 	notice_label.text = text
 	if notice_layer:
-		_notice_seq += 1
-		var nseq := _notice_seq
-		if text.is_empty() or seconds <= 0.0:
-			notice_layer.visible = false
-			notice_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-			return
-		_place_notice_layer()
-		notice_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-		notice_layer.visible = true
-		await main.get_tree().create_timer(seconds).timeout
-		if nseq == _notice_seq:
-			notice_layer.visible = false
-			notice_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_show_notice_layer(text, seconds)
 		return
 	notice_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	for target in notice_rects:
@@ -669,6 +682,199 @@ func show_notice(text: String, seconds: float = 5.0) -> void:
 	if seq == _notice_seq:
 		for target in notice_rects:
 			target.rect.visible = false
+
+# Steam Frame: a notice on its layer. SteamVR may have no layer picture left
+# for it: LayerCensus then makes others give theirs up (the grab bar first).
+# If it is still refused, the notice is drawn into the picture of a screen in
+# view, or else in the 3D scene, where the layer would have been. Its time
+# runs only once it can be seen.
+## This long without a refusal, and SteamVR has taken the layer.
+const NOTICE_SETTLE_S := 0.25
+## Refused for this long, others having given way: drawn without a layer.
+const NOTICE_REFUSED_S := 0.5
+var _notice_up := false
+var _notice_left := 0.0
+var _notice_quiet := 0.0
+var _notice_refused_for := -1.0
+var _notice_seen_refusals := 0
+var _notice_way := ""  # "" while trying, then "layer", "screen" or "scene"
+var _notice_copy: SubViewport = null
+var _notice_copy_label: Label = null
+var _notice_quad: MeshInstance3D = null
+var _notice_screen: VRScreen = null
+
+func _show_notice_layer(text: String, seconds: float) -> void:
+	if text.is_empty() or seconds <= 0.0:
+		_end_notice()
+		return
+	_notice_left = seconds
+	_place_notice_layer()
+	if _notice_way == "screen" or _notice_way == "scene":
+		# Another one while this one is drawn without a layer: the same way.
+		_notice_copy_label.text = text
+		_pick_notice_way()
+		return
+	if not _notice_up:
+		_notice_up = true
+		_notice_way = ""
+		_notice_quiet = 0.0
+		_notice_refused_for = -1.0
+		var census = main.get("layer_census")
+		if census:
+			_notice_seen_refusals = census.notice_refusals
+			census.notice_starts(notice_layer)
+		main.get_tree().process_frame.connect(_notice_frame)
+	notice_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	notice_layer.visible = true
+
+func _end_notice() -> void:
+	if not _notice_up:
+		return
+	_notice_up = false
+	_notice_way = ""
+	_notice_screen = null
+	main.get_tree().process_frame.disconnect(_notice_frame)
+	notice_layer.visible = false
+	notice_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if _notice_copy:
+		_notice_copy.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_notice_quad.visible = false
+		_show_notice_rects(null)
+	var census = main.get("layer_census")
+	if census:
+		census.notice_ends(notice_layer)
+
+func _notice_frame() -> void:
+	var delta: float = main.get_process_delta_time()
+	if _notice_way == "":
+		var census = main.get("layer_census")
+		var refusals: int = census.notice_refusals if census else 0
+		if _notice_refused_for >= 0.0:
+			_notice_refused_for += delta
+		if refusals != _notice_seen_refusals:
+			_notice_seen_refusals = refusals
+			_notice_quiet = 0.0
+			_notice_refused_for = maxf(_notice_refused_for, 0.0)
+		else:
+			_notice_quiet += delta
+		if _notice_quiet >= NOTICE_SETTLE_S:
+			_notice_way = "layer"
+			_notice_left -= _notice_quiet # seen all this while
+			if census:
+				census.notice_settled()
+			if _notice_refused_for >= 0.0:
+				main._log("[NOTICE] refused at first, on its layer %d ms later" % roundi((_notice_refused_for - _notice_quiet) * 1000.0))
+		elif _notice_refused_for >= NOTICE_REFUSED_S:
+			_notice_without_layer(census)
+		return
+	_notice_left -= delta
+	if _notice_left <= 0.0:
+		_end_notice()
+	elif _notice_way == "screen" and not _notice_rect_shown():
+		_pick_notice_way()
+
+func _notice_without_layer(census) -> void:
+	notice_layer.visible = false
+	notice_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if census:
+		census.notice_settled()
+		census.give_picture_up(notice_layer)
+	if _notice_copy == null:
+		# A picture of its own: the layer's may show nothing elsewhere once
+		# it was meant for SteamVR.
+		_notice_copy = SubViewport.new()
+		_notice_copy.name = "NoticeCopyViewport"
+		_notice_copy.disable_3d = true
+		_notice_copy.transparent_bg = true
+		_notice_copy.size = notice_viewport.size
+		main.add_child(_notice_copy)
+		_notice_copy_label = _fill_notice(_notice_copy)
+		_notice_quad = MeshInstance3D.new()
+		_notice_quad.name = "NoticeQuad"
+		var mesh := QuadMesh.new()
+		mesh.size = NOTICE_SIZE
+		_notice_quad.mesh = mesh
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.no_depth_test = true
+		mat.render_priority = 127
+		mat.albedo_texture = _notice_copy.get_texture()
+		_notice_quad.material_override = mat
+		_notice_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		main.xr_origin.add_child(_notice_quad)
+	_notice_copy_label.text = notice_label.text
+	_notice_copy.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_pick_notice_way()
+
+## In the picture of a screen you are looking at, else in the 3D scene (a
+## screen's layer covers the 3D scene, so not there when one is in view).
+func _pick_notice_way() -> void:
+	_notice_screen = null
+	for s: VRScreen in main.screens:
+		if _screen_pictures(s).is_empty():
+			continue
+		# Where the notice comes on it, near the top.
+		var up: float = s.mesh_size.y * 0.44 - s.mesh_size.x * 0.05
+		if main.xr_camera.is_position_in_frustum(s.global_position + s.global_transform.basis.y.normalized() * up):
+			_notice_screen = s
+			break
+	_show_notice_rects(_notice_screen)
+	_notice_quad.global_transform = notice_layer.global_transform
+	_notice_quad.visible = _notice_screen == null
+	var way := "scene" if _notice_screen == null else "screen"
+	if way != _notice_way:
+		_notice_way = way
+		main._log("[NOTICE] no layer to be had: drawn %s" % ("in the 3D scene" if way == "scene" else "on the streamed screen (%s)" % _notice_screen.monitor_id))
+
+## The pictures SteamVR is shown for this screen now: one, or one for each eye.
+## None while the screen is drawn in the 3D scene.
+func _screen_pictures(s: VRScreen) -> Array:
+	var found: Array = []
+	if _drawn_in_scene(s):
+		return found
+	for p in [[s.comp_cylinder, s.comp_bezel_rect, s.comp_viewport],
+			[s.comp_cylinder_left, s.comp_bezel_rect_left, s.comp_viewport_left],
+			[s.comp_cylinder_right, s.comp_bezel_rect_right, s.comp_viewport_right]]:
+		if p[0] and p[1] and p[2] and p[0].is_visible_in_tree() and p[0].get_layer_viewport() == p[2] \
+				and p[2].render_target_update_mode == SubViewport.UPDATE_ALWAYS:
+			found.append([p[1], p[2]])
+	return found
+
+func _notice_rect_shown() -> bool:
+	if not is_instance_valid(_notice_screen):
+		return false
+	var pictures := _screen_pictures(_notice_screen)
+	for p in pictures:
+		var rect = p[0].get_node_or_null("NoticeOverlay")
+		if rect == null or not rect.visible:
+			return false # flat and 3D were switched over
+	return not pictures.is_empty()
+
+func _show_notice_rects(on: VRScreen) -> void:
+	for s: VRScreen in main.screens:
+		for bezel in [s.comp_bezel_rect, s.comp_bezel_rect_left, s.comp_bezel_rect_right]:
+			var old = bezel.get_node_or_null("NoticeOverlay") if bezel else null
+			if old:
+				old.visible = false
+	if on == null:
+		return
+	for p in _screen_pictures(on):
+		var rect: TextureRect = p[0].get_node_or_null("NoticeOverlay")
+		if rect == null:
+			rect = TextureRect.new()
+			rect.name = "NoticeOverlay"
+			rect.texture = _notice_copy.get_texture()
+			rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			rect.stretch_mode = TextureRect.STRETCH_SCALE
+			rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rect.z_index = 101
+			p[0].add_child(rect)
+		# The same place for both eyes: at the depth of the screen itself.
+		var picture := Vector2(p[1].size)
+		rect.size = Vector2(picture.x * 0.5, picture.x * 0.1)
+		rect.position = Vector2(picture.x * 0.25, picture.y * 0.06)
+		rect.visible = true
 
 # In front of you, a little below eye level, facing you (placed when shown;
 # it doesn't follow your head).
@@ -920,15 +1126,7 @@ func clear_native_ambient_sample():
 		_refresh_ambient_source(true)
 
 func _ambient_static_color() -> Color:
-	var colors := [
-		Color(1.0, 1.0, 1.0),
-		Color(1.0, 0.72, 0.45),
-		Color(1.0, 0.12, 0.08),
-		Color(0.20, 1.0, 0.25),
-		Color(0.15, 0.45, 1.0),
-		Color(0.72, 0.20, 1.0),
-	]
-	return colors[clampi(main.settings.ambient_color, 0, colors.size() - 1)]
+	return SettingsController.color_from(main.settings, main.ambient_colors, "glow")
 
 # Glow Size slider: how far the glow reaches past the screen (0-100 maps to
 # 1.10-1.70 x the screen; the default 35 is about the original 1.30).
@@ -1181,6 +1379,12 @@ func setup_background_equirect():
 	main._log("[COMP] Left cursor composition layer created")
 
 	main.composition_controller_rays.setup(main, main.xr_origin)
+	if main.layer_alpha == null:
+		main.layer_alpha = LayerAlpha.new()
+		main.layer_alpha.name = "LayerAlpha"
+		main.add_child(main.layer_alpha)
+		main.layer_alpha.set_mode(1)
+	main.settings_controller.apply_beam_look()
 	main._log("[COMP] Controller ray composition layers created")
 
 	# Persistent controller position markers (2026-08-25) complement the ray
@@ -1224,9 +1428,26 @@ func connect_welcome_texture():
 			mat.set_shader_parameter("yuv_mode", 0)
 	main.primary_screen.comp_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
+## How much larger than the screen a layer is drawn. Its picture is 8 px
+## larger on every side than the stream: with the bezel on, those 8 px are the
+## black border and the stream sits exactly on the screen; with it off they
+## hold the stream too (the stream is stretched over them), so the layer is
+## the screen's size, or the stream would come out a little larger than the
+## screen the pointer is worked out on and the PC cursor would sit further
+## out than the VR cursor toward every edge.
+func _layer_scale(s: VRScreen) -> Vector2:
+	return layer_scale_for(main.settings.bezel_enabled and in_use, s.comp_render_size())
+
+static func layer_scale_for(border_shown: bool, base_size: Vector2i) -> Vector2:
+	if not border_shown:
+		return Vector2.ONE
+	var base := Vector2(maxf(float(base_size.x), 1.0), maxf(float(base_size.y), 1.0))
+	return Vector2(1.0 + 16.0 / base.x, 1.0 + 16.0 / base.y)
+
 func _update_bezel_for(s: VRScreen):
-	var base_w = s.comp_base_size.x
-	var base_h = s.comp_base_size.y
+	var render_size := s.comp_render_size()
+	var base_w = render_size.x
+	var base_h = render_size.y
 	var triplet = [
 		{"bezel": s.comp_bezel_rect, "yuv": s.comp_yuv_rect, "vp": s.comp_viewport, "cyl": s.comp_cylinder},
 		{"bezel": s.comp_bezel_rect_left, "yuv": s.comp_yuv_rect_left, "vp": s.comp_viewport_left, "cyl": s.comp_cylinder_left},
@@ -1247,8 +1468,9 @@ func _update_bezel_for(s: VRScreen):
 	# still looks black. With the bezel off, fill the fixed padding with the
 	# image instead; only the ColorRect/inset changes, never the swapchain.
 	var px = 8
-	var bezel_x = s.mesh_size.x * (1.0 + float(px * 2) / float(base_w))
-	var bezel_y = s.mesh_size.y * (1.0 + float(px * 2) / float(base_h))
+	var layer_scale := _layer_scale(s)
+	var bezel_x = s.mesh_size.x * layer_scale.x
+	var bezel_y = s.mesh_size.y * layer_scale.y
 	var bezel_size = Vector2i(base_w + px * 2, base_h + px * 2)
 	var show_border = main.settings.bezel_enabled and in_use
 	var inset = px if show_border else 0
@@ -1286,6 +1508,8 @@ func update_bezel():
 func _update_cylinder_params_for(s: VRScreen):
 	if not s.comp_cylinder and not s.comp_cylinder_left:
 		return
+	if main.device_is_steam_frame:
+		_match_layer_kind(s)
 	var cam_to_screen = s.global_position - main.xr_camera.global_position
 	var view_dist = max(cam_to_screen.length(), 0.5)
 	var radius = view_dist * 100.0
@@ -1310,8 +1534,7 @@ func _update_cylinder_params_for(s: VRScreen):
 	s._comp_cyl_center = s.global_position - screen_forward * radius
 	var sort_order = clampi(int((10.0 - view_dist) * 10), 1, 100)
 	if s.comp_cylinder is OpenXRCompositionLayerQuad:
-		var base := Vector2(maxf(float(s.comp_base_size.x), 1.0), maxf(float(s.comp_base_size.y), 1.0))
-		var qsize := Vector2(s.mesh_size.x * (1.0 + 16.0 / base.x), s.mesh_size.y * (1.0 + 16.0 / base.y))
+		var qsize := s.mesh_size * _layer_scale(s)
 		s._comp_cyl_center = s.global_position
 		for q in [s.comp_cylinder, s.comp_cylinder_left, s.comp_cylinder_right]:
 			if q:
@@ -1329,6 +1552,16 @@ func _update_cylinder_params_for(s: VRScreen):
 		if s == main.primary_screen:
 			_update_ambient_geometry()
 		return
+	if main.device_is_steam_frame:
+		# The picture carries an 8 px margin on each side (as with the
+		# quad above), so the layer is that much larger; never a full circle.
+		var ls := _layer_scale(s)
+		var w: float = s.mesh_size.x * ls.x
+		var h: float = s.mesh_size.y * ls.y
+		central_angle = minf(w / radius, TAU * 0.995)
+		aspect = (central_angle * radius) / h
+		if s.curvature != 0 and absf(s._mesh_radius - radius) > radius * 0.05:
+			s.apply_curvature()
 	for cyl in [s.comp_cylinder, s.comp_cylinder_left, s.comp_cylinder_right]:
 		if cyl:
 			cyl.set_sort_order(sort_order)
@@ -1551,9 +1784,14 @@ func switch_to_comp_layer():
 	main.stream_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	for scr in main.screens:
 		# Every screen, not just the current primary: an earlier primary keeps
-		# its eye layers.
-		if scr.comp_cylinder_left: scr.comp_cylinder_left.visible = false
-		if scr.comp_cylinder_right: scr.comp_cylinder_right.visible = false
+		# its eye layers. Steam Frame: they give up their pictures while
+		# hidden (SteamVR's limit on layer pictures); switch_to_stereo_comp_layer()
+		# sets their viewports again.
+		for eye_layer in [scr.comp_cylinder_left, scr.comp_cylinder_right]:
+			if eye_layer:
+				if main.device_is_steam_frame:
+					eye_layer.set_layer_viewport(null)
+				eye_layer.visible = false
 		if scr.comp_viewport_left: scr.comp_viewport_left.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		if scr.comp_viewport_right: scr.comp_viewport_right.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	for scr in main.screens:
@@ -1594,7 +1832,14 @@ func switch_to_stereo_comp_layer():
 		return
 	in_use = true
 	main.stream_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	if s.comp_cylinder: s.comp_cylinder.visible = false
+	if s.comp_cylinder:
+		# Steam Frame: the flat layer gives up its picture while the
+		# eye pair is up, so it doesn't count against SteamVR's limit on layer
+		# pictures (a hidden layer otherwise keeps it, Patch 0005). Going back
+		# to flat sets its viewport again (switch_to_mono_comp_layer()).
+		if main.device_is_steam_frame:
+			s.comp_cylinder.set_layer_viewport(null)
+		s.comp_cylinder.visible = false
 	s.comp_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	var stereo = main.settings_controller.get_stereo_mode()
 	s.comp_cylinder_left.visible = true
@@ -1646,11 +1891,11 @@ func switch_to_stereo_comp_layer():
 var _stereo_layers_active := false
 var _frame_curve_active := false
 # Going from the quad layers to the screen in the scene, the layers stay up
-# for a few frames more. Hidden at once, the screen vanished for a moment and
-# bare passthrough showed (5s test): what is drawn in the scene reaches the
-# display a little after a layer change does. The layers are in front and show
-# the same picture, so the overlap can't be seen. Three frames left a shorter
-# flicker (5t test); nine is as long as the fade's own handover
+# for a few frames more. Hidden at once, the screen would vanish for a moment
+# and bare passthrough show: what is drawn in the scene reaches the display a
+# little after a layer change does. The layers are in front and show the same
+# picture, so the overlap can't be seen. Fewer frames leave a shorter
+# flicker; nine is as long as the fade's own handover
 # (PassthroughFade.HANDOVER_SECONDS at 72 Hz).
 const CURVE_LAYER_OVERLAP_FRAMES := 9
 var _curve_overlap := 0
@@ -1671,8 +1916,55 @@ func refresh_frame_curve():
 	if _ambient_layer:
 		_update_ambient_geometry()
 
+## Steam Frame: a curved screen as a curved (cylinder) layer whatever SteamVR
+## says it offers. Off: curved layers are used only where SteamVR offers them
+## (see log_curved_layer_support()); elsewhere a curved screen is a mesh in
+## the 3D scene.
+const FRAME_CURVED_LAYER := false # a curved layer SteamVR doesn't offer shows nothing
+## A test can switch this off to exercise the scene-drawn curve.
+static var curved_layer: bool = FRAME_CURVED_LAYER
+
 func _drawn_in_scene(scr: VRScreen) -> bool:
-	return scr.curvature != 0 or main.settings.frame_flat_3d
+	return main.settings.flat_3d() or (scr.curvature != 0 and not curved_layer)
+
+## Swaps a screen's picture layers between flat (quad) and curved (cylinder)
+## to match its Curve. They keep their pictures (viewports), order, eye and
+## whether they are shown; only the kind of layer changes. A flat screen
+## stays a quad: SteamVR draws a nearly flat cylinder with little detail.
+func _match_layer_kind(s: VRScreen) -> void:
+	var want_cyl: bool = curved_layer and s.curvature != 0 and not main.settings.flat_3d()
+	var swapped := false
+	for key in ["comp_cylinder", "comp_cylinder_left", "comp_cylinder_right"]:
+		var old = s.get(key)
+		if old == null or not is_instance_valid(old):
+			continue
+		if (old is OpenXRCompositionLayerCylinder) == want_cyl:
+			continue
+		var nu: OpenXRCompositionLayer = OpenXRCompositionLayerCylinder.new() if want_cyl else OpenXRCompositionLayerQuad.new()
+		nu.name = old.name
+		nu.set_sort_order(old.get_sort_order())
+		nu.set_enable_hole_punch(false)
+		nu.set_alpha_blend(old.get_alpha_blend())
+		nu.set_eye_visibility(old.get_eye_visibility())
+		var vp: SubViewport = old.get_layer_viewport()
+		var shown: bool = old.visible
+		old.visible = false
+		var parent: Node = old.get_parent()
+		old.set_layer_viewport(null)
+		parent.remove_child(old)
+		old.queue_free()
+		nu.visible = false
+		parent.add_child(nu)
+		nu.global_transform = s.global_transform.orthonormalized()
+		if vp:
+			nu.set_layer_viewport(vp)
+		nu.visible = shown
+		s.set(key, nu)
+		if s.comp_layer == old:
+			s.comp_layer = nu
+		swapped = true
+	if swapped:
+		main._log("[CURVE] Steam Frame screen %s: %s layer" % [s.monitor_id, "a curved (cylinder)" if want_cyl else "a flat (quad)"])
 
 func _apply_frame_curve():
 	if not main.device_is_steam_frame or not in_use:
@@ -1704,7 +1996,7 @@ func _apply_frame_curve():
 	process_frame_curve()
 
 # The quad layers' viewports render into SteamVR's swapchain images, which
-# can't be read back (3d-3f showed a white or frozen splash). So instead of
+# can't be read back (only a white or frozen splash). So instead of
 # copying that picture, mirror the settings of the composition shader (video
 # textures, YUV mode, stereo/AI-3D mode, depth, picture controls) onto the
 # screen's own 3D material every frame. Both shaders share those names.
@@ -1728,10 +2020,10 @@ func _sync_curve_material(scr: VRScreen):
 		for u in dst.shader.get_shader_uniform_list(true):
 			var n: String = u.get("name", "")
 			# uv_region is mirrored too: it is the screen's own part of the
-			# stream frame. Left out until 6q, every curved screen showed the
-			# whole frame once there was more than one (the mesh material only
-			# got its region if it happened to be on the mesh when the monitor
-			# was assigned, and in Layer mode it isn't).
+			# stream frame. Left out, every curved screen would show the whole
+			# frame once there is more than one (the mesh material only gets its
+			# region if it happens to be on the mesh when the monitor is
+			# assigned, and in Layer mode it isn't).
 			if n != "" and n != "stereo_mode" and n != "tile_inset":
 				names.append(n)
 		_curve_param_names[key] = names
@@ -1745,7 +2037,7 @@ func _sync_curve_material(scr: VRScreen):
 		dst.set_shader_parameter("stereo_mode", stereo)
 	if dst.get_shader_parameter("use_prepass") != true:
 		dst.set_shader_parameter("use_prepass", true)
-	var fast: bool = main.settings.frame_fast_filter
+	var fast: bool = main.settings.fast_filter()
 	if dst.get_shader_parameter("footprint_fast") != fast:
 		dst.set_shader_parameter("footprint_fast", fast)
 
@@ -1847,13 +2139,9 @@ func get_curve_source(scr: VRScreen, _stereo: bool) -> SubViewport:
 	return _ensure_curve_ambient_vp()
 
 func switch_to_mesh_rendering():
-	main._log("[DBG] switch_to_mesh_rendering 1")
 	in_use = false
-	main._log("[DBG] switch_to_mesh_rendering 2")
 	_disable_ambient()
-	main._log("[DBG] switch_to_mesh_rendering 3")
 	main.stream_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if main.is_streaming else SubViewport.UPDATE_DISABLED
-	main._log("[DBG] switch_to_mesh_rendering 4")
 	for scr in main.screens:
 		if scr.comp_cylinder: scr.comp_cylinder.visible = false
 		if scr.comp_cylinder_left: scr.comp_cylinder_left.visible = false
@@ -1862,19 +2150,12 @@ func switch_to_mesh_rendering():
 			scr.comp_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		if scr.bezel_mesh:
 			scr.bezel_mesh.visible = main.settings.bezel_enabled
-	main._log("[DBG] switch_to_mesh_rendering 5")
 	main.composition_panels.deactivate()
-	main._log("[DBG] switch_to_mesh_rendering 6")
 	main.composition_pointers.deactivate()
-	main._log("[DBG] switch_to_mesh_rendering 7")
 	restore_screen_material()
-	main._log("[DBG] switch_to_mesh_rendering 8")
 	restore_ui_material()
-	main._log("[DBG] switch_to_mesh_rendering 9")
 	restore_kb_material()
-	main._log("[DBG] switch_to_mesh_rendering 10")
 	update_bezel()
-	main._log("[DBG] switch_to_mesh_rendering 11")
 	if main.is_streaming:
 		main.stream_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		var mode = main.settings_controller.get_stereo_mode()

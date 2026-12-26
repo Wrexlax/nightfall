@@ -1,5 +1,5 @@
 # Makes one Setup file for the Steam Frame port's Meteor:
-#   target\frame-installer\Nightfall-Meteor-<version>-SteamFrame-Setup-x64.exe
+#   target\frame-installer\Nightfall-Frame-Meteor-<version>-Setup-x64.exe
 #
 # It is upstream's own installer (tools\windows-release\Meteor.iss, Inno
 # Setup) with this port's nightfall-meteor.exe in it. It installs to the same
@@ -16,7 +16,10 @@
 # So nothing is copied by folder: the bundled host and runtime are copied
 # file by file from upstream's own list (runtime\manifest.json), each checked
 # against the size and SHA-256 that list gives; the rest is a fixed list of
-# names. Before the installer is made, the staged copy is searched once more
+# names. One file of the host is this port's own: sunshine.exe, with
+# upstream's later change for hiding the PC's cursor (tools\frame-host). It
+# is checked against host.json there, and the list in the installer gets its
+# size and SHA-256. The one installed on this PC doesn't matter. Before the installer is made, the staged copy is searched once more
 # for anything that looks like settings, keys or logs, and the script stops
 # if it finds any.
 #
@@ -29,13 +32,14 @@
 #
 # It installs nothing and replaces nothing on this PC.
 
+param([string]$HostExe = (Join-Path $PSScriptRoot 'frame-host\sunshine.exe'))
 $ErrorActionPreference = 'Stop'
 $meteor = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $repo = (Resolve-Path (Join-Path $meteor '..')).Path
 $version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'frame-version.txt') -Raw).Trim()
 $out = Join-Path $meteor 'target\frame-installer'
 $stage = Join-Path $out 'stage'
-$name = "Nightfall-Meteor-$version-SteamFrame-Setup-x64"
+$name = "Nightfall-Frame-Meteor-$version-Setup-x64"
 
 # 1. What is needed, checked before the long part.
 $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1
@@ -51,13 +55,26 @@ if (-not $compiler) {
 if (-not $compiler) {
     throw "Inno Setup 7 is not installed. Install it with this line, then run this script again:`n  winget install --id JRSoftware.InnoSetup.7 -e -s winget"
 }
-$installed = Join-Path $env:LOCALAPPDATA 'Programs\Nightfall Meteor'
-$manifestFile = Join-Path $installed 'runtime\manifest.json'
-if (-not (Test-Path -LiteralPath $manifestFile -PathType Leaf)) {
-    throw "Upstream's Nightfall Meteor 0.9 is not installed in $installed (no runtime\manifest.json). Install it with its own installer first."
+# Upstream's own installer puts Meteor in AppData\Local\Programs; this port's
+# installer in Program Files ('Nightfall Meteor' in sf31, 'Nightfall Frame
+# Meteor' from sf32). Each has upstream's runtime files, checked below
+# against upstream's list.
+$installed = $null
+foreach ($place in @((Join-Path $env:LOCALAPPDATA 'Programs\Nightfall Meteor'), (Join-Path $env:ProgramFiles 'Nightfall Frame Meteor'), (Join-Path $env:ProgramFiles 'Nightfall Meteor'))) {
+    if (Test-Path -LiteralPath (Join-Path $place 'runtime\manifest.json') -PathType Leaf) { $installed = $place; break }
 }
+if (-not $installed) {
+    throw "Nightfall Meteor 0.9 is not installed on this PC (no runtime\manifest.json in AppData\Local\Programs or Program Files). Install it first."
+}
+$manifestFile = Join-Path $installed 'runtime\manifest.json'
 $licence = Join-Path $repo 'LICENSE'
 if (-not (Test-Path -LiteralPath $licence -PathType Leaf)) { throw "Missing $licence (Nightfall's licence, shown by the installer)" }
+# This port's own host program (not in the repository, for its size).
+$hostFolder = Join-Path $PSScriptRoot 'frame-host'
+$ownHost = Get-Content -LiteralPath (Join-Path $hostFolder 'host.json') -Raw | ConvertFrom-Json
+if (-not (Test-Path -LiteralPath $HostExe -PathType Leaf)) { throw "Missing $HostExe (the port's sunshine.exe, see tools\frame-host\Vibepollo-CHANGES.txt)" }
+if ((Get-FileHash -LiteralPath $HostExe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $ownHost.sha256) { throw "$HostExe is not the file tools\frame-host\host.json names (its SHA-256 differs)." }
+if ([Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($HostExe)).Contains("Users/$(Split-Path $env:USERPROFILE -Leaf)/")) { throw "Stopped: $HostExe holds this PC's account folder name." }
 
 # 2. The exe, built the same way as always.
 & (Join-Path $PSScriptRoot 'build_meteor_fix.ps1') -BuildOnly
@@ -84,7 +101,7 @@ foreach ($pattern in @('msvcp*.dll', 'vcruntime*.dll', 'vccorlib*.dll', 'concrt*
     $found | Copy-Item -Destination $stage
 }
 # The helper scripts and the readme come from this source, not the install.
-$scripts = @('README.txt', 'Setup-Meteor.ps1', 'Meteor-Cli.ps1', 'Pair-Headset.ps1', 'Install-SteamVR.ps1', 'SteamVR-Driver.ps1', 'Install-VirtualDisplay.ps1', 'Firewall-Meteor.ps1')
+$scripts = @('README.txt', 'Setup-Meteor.ps1', 'Meteor-Cli.ps1', 'Pair-Headset.ps1', 'Install-SteamVR.ps1', 'SteamVR-Driver.ps1', 'Install-VirtualDisplay.ps1', 'Firewall-Meteor.ps1', 'Admin-Copy.ps1')
 foreach ($file in $scripts) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "windows-release\$file") -Destination $stage
 }
@@ -109,11 +126,22 @@ $manifest = Get-Content -LiteralPath $manifestFile -Raw | ConvertFrom-Json
 $runtime = Join-Path $installed 'runtime'
 $stageRuntime = Join-Path $stage 'runtime'
 New-Item -ItemType Directory -Path $stageRuntime -Force | Out-Null
-Copy-Item -LiteralPath $manifestFile -Destination $stageRuntime
 $count = 0
+$ownCount = 0
 foreach ($entry in $manifest.files) {
     $relative = ([string]$entry.path) -replace '/', '\'
     if ($relative -match '(^|\\)\.\.(\\|$)' -or [IO.Path]::IsPathRooted($relative)) { throw "Unexpected path in the list: $($entry.path)" }
+    if ([string]$entry.path -eq $ownHost.path) {
+        # The list came from upstream's Meteor, or from an install of this one.
+        if (@($ownHost.upstream_sha256, $ownHost.sha256) -notcontains ([string]$entry.sha256).ToLowerInvariant()) { throw "The installed Meteor has another host than this port's change was made for ($($entry.sha256))." }
+        $target = Join-Path $stageRuntime $relative
+        New-Item -ItemType Directory -Path (Split-Path $target -Parent) -Force | Out-Null
+        Copy-Item -LiteralPath $HostExe -Destination $target
+        $entry.sha256 = $ownHost.sha256
+        $entry.bytes = [int64]$ownHost.bytes
+        $ownCount++
+        continue
+    }
     $source = Join-Path $runtime $relative
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "The installed Meteor is missing runtime\$relative" }
     $item = Get-Item -LiteralPath $source
@@ -125,7 +153,16 @@ foreach ($entry in $manifest.files) {
     Copy-Item -LiteralPath $source -Destination $target
     $count++
 }
-Write-Host "  $count files, all as upstream shipped them."
+if ($ownCount -ne 1) { throw "The list names $($ownHost.path) $ownCount times, not once." }
+# The list for the installer, with this port's host in it, and what changed.
+$patchFile = Join-Path $hostFolder $ownHost.patch
+$patchHash = (Get-FileHash -LiteralPath $patchFile -Algorithm SHA256).Hash.ToLowerInvariant()
+$manifest.patches | Add-Member -NotePropertyName $ownHost.patch -NotePropertyValue $patchHash -Force
+[IO.File]::WriteAllText((Join-Path $stageRuntime 'manifest.json'), ($manifest | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+$runtimeDoc = Join-Path $stage 'share\doc\nightfall-meteor\runtime'
+Copy-Item -LiteralPath $patchFile -Destination (Join-Path $runtimeDoc 'patches')
+Copy-Item -LiteralPath (Join-Path $hostFolder 'Vibepollo-CHANGES.txt') -Destination $runtimeDoc
+Write-Host "  $count files, all as upstream shipped them, and this port's own $($ownHost.path)."
 
 # 4. The last look: nothing of this PC's own in the copy.
 $personal = @(Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object {

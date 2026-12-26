@@ -21,7 +21,8 @@ func _init() -> void:
 	var on_frame := _screens_button(true)
 	assert(on_frame["visible"] and not on_frame["disabled"] and on_frame["alpha"] == 1.0, "open on the Frame")
 	assert(not String(on_frame["tooltip"]).contains("browser"), "no browser on the Frame")
-	assert(on_frame["labels"] == ["Display", "Stream", "Control", "Buttons", "AI 3D", "Picture", "Screens"])
+	# The Frame's own order (MenuSchema.FRAME_TAB_ORDER).
+	assert(on_frame["labels"] == ["Display", "Picture", "Stream", "AI 3D", "Control", "Buttons", "Screens"])
 
 	# Elsewhere as upstream has it: enabled on Android only.
 	var elsewhere := _screens_button(false)

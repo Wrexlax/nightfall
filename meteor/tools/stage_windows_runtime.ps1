@@ -85,6 +85,7 @@ CopyRequired (Join-Path $PSScriptRoot 'windows-release\Install-SteamVR.ps1') $St
 CopyRequired (Join-Path $PSScriptRoot 'windows-release\SteamVR-Driver.ps1') $Stage
 CopyRequired (Join-Path $PSScriptRoot 'windows-release\Install-VirtualDisplay.ps1') $Stage
 CopyRequired (Join-Path $PSScriptRoot 'windows-release\Firewall-Meteor.ps1') $Stage
+CopyRequired (Join-Path $PSScriptRoot 'windows-release\Admin-Copy.ps1') $Stage
 foreach($component in @(
     @{name='Monado';source="$target\windows-monado-src\LICENSE"},
     @{name='xrizer';source="$target\windows-xrizer-d3d11-src\LICENSE"},

@@ -207,6 +207,295 @@
 		"page down": [
 			"stránka dolů",
 			"page down"
+		],
+		"head lock tilt": [
+			"zámek hlavy náklon",
+			"zámek hlavy s náklonem"
+		],
+		"head lock level": [
+			"zámek hlavy rovně",
+			"zámek hlavy vodorovně"
+		],
+		"reset positions": [
+			"obnovit polohy",
+			"výchozí polohy",
+			"obnovit polohu obrazovky"
+		],
+		"screen size #": [
+			"velikost obrazovky #",
+			"šířka obrazovky #"
+		],
+		"bigger screen": [
+			"větší obrazovka",
+			"zvětšit obrazovku"
+		],
+		"smaller screen": [
+			"menší obrazovka",
+			"zmenšit obrazovku"
+		],
+		"screen distance #": [
+			"vzdálenost obrazovky #"
+		],
+		"hide screens": [
+			"skrýt obrazovky",
+			"schovat obrazovky",
+			"skrýt všechny obrazovky"
+		],
+		"show screens": [
+			"zobrazit obrazovky",
+			"ukázat obrazovky",
+			"zobrazit všechny obrazovky"
+		],
+		"cursor size #": [
+			"velikost kurzoru #"
+		],
+		"bigger cursor": [
+			"větší kurzor",
+			"zvětšit kurzor"
+		],
+		"smaller cursor": [
+			"menší kurzor",
+			"zmenšit kurzor"
+		],
+		"hide pc cursor": [
+			"skrýt kurzor pc",
+			"schovat kurzor pc",
+			"skrýt kurzor myši"
+		],
+		"show pc cursor": [
+			"zobrazit kurzor pc",
+			"ukázat kurzor pc",
+			"zobrazit kurzor myši"
+		],
+		"open display": [
+			"otevřít zobrazení",
+			"karta zobrazení"
+		],
+		"open picture": [
+			"otevřít obraz",
+			"karta obraz"
+		],
+		"open stream": [
+			"otevřít stream",
+			"karta stream"
+		],
+		"open ai 3d": [
+			"otevřít ai 3d",
+			"otevřít 3d"
+		],
+		"open control": [
+			"otevřít ovládání",
+			"karta ovládání"
+		],
+		"open buttons": [
+			"otevřít tlačítka",
+			"karta tlačítka"
+		],
+		"open screens": [
+			"otevřít obrazovky",
+			"karta obrazovky",
+			"otevřít monitory"
+		],
+		"advanced settings": [
+			"pokročilá nastavení",
+			"otevřít nastavení",
+			"nastavení"
+		],
+		"headset page": [
+			"stránka headsetu",
+			"otevřít headset",
+			"zobrazit teploty"
+		],
+		"connection page": [
+			"stránka připojení",
+			"otevřít připojení",
+			"zobrazit připojení"
+		],
+		"find stronger node": [
+			"najít silnější uzel",
+			"hledat silnější uzel",
+			"najít lepší uzel"
+		],
+		"voice commands": [
+			"hlasové příkazy",
+			"co mohu říct",
+			"zobrazit hlasové příkazy"
+		],
+		"licenses": [
+			"licence",
+			"zobrazit licence"
+		],
+		"language": [
+			"jazyk",
+			"jazyky",
+			"otevřít jazyk"
+		],
+		"apply layout": [
+			"použít rozložení"
+		],
+		"save layout": [
+			"uložit rozložení"
+		],
+		"next layout": [
+			"další rozložení",
+			"jiné rozložení"
+		],
+		"layout #": [
+			"rozložení #"
+		],
+		"brightness #": [
+			"jas #"
+		],
+		"contrast #": [
+			"kontrast #"
+		],
+		"gamma #": [
+			"gama #"
+		],
+		"sharpen #": [
+			"doostření #",
+			"ostrost #"
+		],
+		"sharpen off": [
+			"doostření vyp",
+			"vypnout doostření"
+		],
+		"custom buttons on": [
+			"vlastní tlačítka zap",
+			"zapnout vlastní tlačítka",
+			"moje tlačítka zapnout"
+		],
+		"custom buttons off": [
+			"vlastní tlačítka vyp",
+			"vypnout vlastní tlačítka",
+			"moje tlačítka vypnout"
+		],
+		"volume # db": [
+			"hlasitost # decibelů",
+			"hlasitost # db"
+		],
+		"volume normal": [
+			"normální hlasitost",
+			"hlasitost normální",
+			"obnovit hlasitost"
+		],
+		"windows dictation": [
+			"diktování windows",
+			"diktování",
+			"diktovat"
+		],
+		"arrow up": [
+			"šipka nahoru"
+		],
+		"arrow down": [
+			"šipka dolů"
+		],
+		"arrow left": [
+			"šipka vlevo",
+			"šipka doleva"
+		],
+		"arrow right": [
+			"šipka vpravo",
+			"šipka doprava"
+		],
+		"home key": [
+			"klávesa home"
+		],
+		"end key": [
+			"klávesa end"
+		],
+		"insert key": [
+			"klávesa insert"
+		],
+		"space": [
+			"mezerník",
+			"mezera"
+		],
+		"caps lock": [
+			"caps lock"
+		],
+		"back tab": [
+			"shift tab",
+			"tabulátor zpět"
+		],
+		"control alt delete": [
+			"control alt delete",
+			"ctrl alt delete"
+		],
+		"snap left": [
+			"přichytit okno vlevo",
+			"okno vlevo"
+		],
+		"snap right": [
+			"přichytit okno vpravo",
+			"okno vpravo"
+		],
+		"maximize": [
+			"maximalizovat",
+			"maximalizovat okno"
+		],
+		"minimize": [
+			"minimalizovat",
+			"minimalizovat okno"
+		],
+		"full screen": [
+			"celá obrazovka",
+			"ukončit celou obrazovku"
+		],
+		"move to left monitor": [
+			"na levý monitor",
+			"okno na levý monitor",
+			"levý monitor"
+		],
+		"move to right monitor": [
+			"na pravý monitor",
+			"okno na pravý monitor",
+			"pravý monitor"
+		],
+		"task view": [
+			"zobrazení úloh"
+		],
+		"clipboard history": [
+			"schránka",
+			"historie schránky",
+			"zobrazit schránku"
+		],
+		"emoji": [
+			"emoji",
+			"emotikony"
+		],
+		"play pause": [
+			"přehrát pozastavit",
+			"přehrát",
+			"pauza"
+		],
+		"next track": [
+			"další skladba",
+			"další písnička",
+			"přeskočit skladbu"
+		],
+		"previous track": [
+			"předchozí skladba",
+			"předchozí písnička"
+		],
+		"stop playback": [
+			"zastavit přehrávání",
+			"zastavit hudbu",
+			"zastavit video"
+		],
+		"pc volume up": [
+			"zvýšit hlasitost pc",
+			"pc hlasitěji",
+			"počítač hlasitěji"
+		],
+		"pc volume down": [
+			"snížit hlasitost pc",
+			"pc tišeji",
+			"počítač tišeji"
+		],
+		"pc mute": [
+			"ztlumit pc",
+			"ztlumit počítač"
 		]
 	},
 	"typing": {
@@ -244,5 +533,16 @@
 		"note": "Držte hlasové tlačítko a řekněte příkaz samostatně.",
 		"note_prefix": "Každý příkaz začněte slovem „Nightfall“.",
 		"note_off": "Hlasové příkazy jsou vypnuté: vše, co řeknete, se napíše."
-	}
+	},
+	"units": [
+		"procent",
+		"procenta",
+		"procento",
+		"metry",
+		"metrů",
+		"metr",
+		"m"
+	],
+	"numbers": {"nula": 0, "jedna": 1, "dva": 2, "tři": 3, "čtyři": 4, "pět": 5, "šest": 6, "sedm": 7, "osm": 8, "devět": 9, "deset": 10, "jedenáct": 11, "dvanáct": 12, "třináct": 13, "čtrnáct": 14, "patnáct": 15, "šestnáct": 16, "sedmnáct": 17, "osmnáct": 18, "devatenáct": 19, "dvacet": 20, "dvacet jedna": 21, "dvacet dva": 22, "dvacet tři": 23, "dvacet čtyři": 24, "dvacet pět": 25, "dvacet šest": 26, "dvacet sedm": 27, "dvacet osm": 28, "dvacet devět": 29, "třicet": 30, "třicet jedna": 31, "třicet dva": 32, "třicet tři": 33, "třicet čtyři": 34, "třicet pět": 35, "třicet šest": 36, "třicet sedm": 37, "třicet osm": 38, "třicet devět": 39, "čtyřicet": 40, "čtyřicet jedna": 41, "čtyřicet dva": 42, "čtyřicet tři": 43, "čtyřicet čtyři": 44, "čtyřicet pět": 45, "čtyřicet šest": 46, "čtyřicet sedm": 47, "čtyřicet osm": 48, "čtyřicet devět": 49, "padesát": 50, "padesát jedna": 51, "padesát dva": 52, "padesát tři": 53, "padesát čtyři": 54, "padesát pět": 55, "padesát šest": 56, "padesát sedm": 57, "padesát osm": 58, "padesát devět": 59, "šedesát": 60, "šedesát jedna": 61, "šedesát dva": 62, "šedesát tři": 63, "šedesát čtyři": 64, "šedesát pět": 65, "šedesát šest": 66, "šedesát sedm": 67, "šedesát osm": 68, "šedesát devět": 69, "sedmdesát": 70, "sedmdesát jedna": 71, "sedmdesát dva": 72, "sedmdesát tři": 73, "sedmdesát čtyři": 74, "sedmdesát pět": 75, "sedmdesát šest": 76, "sedmdesát sedm": 77, "sedmdesát osm": 78, "sedmdesát devět": 79, "osmdesát": 80, "osmdesát jedna": 81, "osmdesát dva": 82, "osmdesát tři": 83, "osmdesát čtyři": 84, "osmdesát pět": 85, "osmdesát šest": 86, "osmdesát sedm": 87, "osmdesát osm": 88, "osmdesát devět": 89, "devadesát": 90, "devadesát jedna": 91, "devadesát dva": 92, "devadesát tři": 93, "devadesát čtyři": 94, "devadesát pět": 95, "devadesát šest": 96, "devadesát sedm": 97, "devadesát osm": 98, "devadesát devět": 99, "sto": 100, "sto deset": 110, "sto dvacet": 120, "sto dvacet pět": 125, "sto třicet": 130, "sto čtyřicet": 140, "sto padesát": 150, "sto šedesát": 160, "sto sedmdesát": 170, "sto sedmdesát pět": 175, "sto osmdesát": 180, "sto devadesát": 190, "dvěstě": 200, "dvěstě deset": 210, "dvěstě dvacet": 220, "dvěstě dvacet pět": 225, "dvěstě třicet": 230, "dvěstě čtyřicet": 240, "dvěstě padesát": 250, "dvěstě šedesát": 260, "dvěstě sedmdesát": 270, "dvěstě sedmdesát pět": 275, "dvěstě osmdesát": 280, "dvěstě devadesát": 290, "třista": 300, "třista deset": 310, "třista dvacet": 320, "třista dvacet pět": 325, "třista třicet": 330, "třista čtyřicet": 340, "třista padesát": 350, "třista šedesát": 360, "třista sedmdesát": 370, "třista sedmdesát pět": 375, "třista osmdesát": 380, "třista devadesát": 390, "čtyřista": 400, "jeden": 1, "dvě": 2},
+	"languages": {"angličtina": "english", "němčina": "german", "nizozemština": "dutch", "afrikánština": "afrikaans", "švédština": "swedish", "dánština": "danish", "norština": "norwegian", "finština": "finnish", "francouzština": "french", "španělština": "spanish", "italština": "italian", "portugalština": "portuguese", "polština": "polish", "čeština": "czech", "ruština": "russian", "ukrajinština": "ukrainian", "turečtina": "turkish", "japonština": "japanese", "korejština": "korean", "čínština": "simplified chinese", "standardní čínština": "traditional chinese"}
 }

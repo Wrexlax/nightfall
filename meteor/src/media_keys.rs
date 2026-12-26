@@ -1,9 +1,8 @@
-//! Media keys pressed on the PC for a streaming headset (Steam Frame port,
-//! 0.9.0-sf13).
+//! Media keys pressed on the PC for a streaming headset (Steam Frame port).
 //!
 //! Nightfall's keyboard has volume, mute and playback keys. Sent down the
-//! stream like any other key they arrive in Windows as letters (build 8h on
-//! the headset: Mute typed "d", Play "g"): the streaming host turns every key
+//! stream like any other key they arrive in Windows as letters (Mute types
+//! "d", Play "g"): the streaming host turns every key
 //! into a scan code and marks only a fixed list as "extended", and a media
 //! key's scan code without that mark is a letter key's (Vibepollo and
 //! Sunshine, `src/platform/windows/input.cpp`, `keyboard_update`). Meteor
@@ -74,7 +73,7 @@ fn tap(_code: u8) -> Result<(), &'static str> {
 }
 
 /// Whether Windows' default output is muted right now, so that the
-/// headset's Mute key can show it (0.9.0-sf14); `None` where it can't be
+/// headset's Mute key can show it; `None` where it can't be
 /// told. Asks Windows' audio endpoint each time: the PC's own keys and
 /// mixer change it too. Call it from a thread that may block for a moment
 /// (it sets COM up for the call and takes it down again).

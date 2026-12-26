@@ -37,7 +37,11 @@ func _run():
 		assert(screen.comp_grab_bar == screen.comp_corner_layer, "Screen controls must share ONE XR layer")
 		assert(screen.comp_grab_bar_viewport == screen.comp_corner_viewport, "Screen controls must share ONE viewport")
 		screens.append(screen)
-	assert(origin.get_child_count() == 4, "Four screens must allocate four controls layers, not eight")
+	# Steam Frame: each screen also has a flat alternative for a flat
+	# screen, sharing the same viewport; only one of the two is ever shown.
+	var cylinders := origin.get_children().filter(func(c): return c is OpenXRCompositionLayerCylinder)
+	assert(cylinders.size() == 4, "Four screens must allocate four controls layers, not eight")
+	assert(origin.get_child_count() - cylinders.size() <= 4, "at most one flat alternative per screen")
 	# Nothing pointed at: no controls layer is submitted at all. Four always-on controls layers
 	# took the headset past its 16 composition layers and screens flashed out.
 	controls.update(screens, true, true, true, null, null)
@@ -49,6 +53,8 @@ func _run():
 		for other in screens:
 			shown += 1 if other.comp_corner_layer.visible else 0
 		assert(shown == 1 and screen.comp_corner_layer.visible, "Only the screen pointed at submits its controls")
+		for other in screens:
+			assert(not (other.comp_controls_quad and other.comp_controls_quad.visible), "a curved screen's flat alternative stays hidden")
 		var viewport := screen.comp_corner_viewport
 		var strip := viewport.get_node("ShortcutStrip") as Control
 		assert(strip.visible, "Pointing at a screen shows its grab bar")

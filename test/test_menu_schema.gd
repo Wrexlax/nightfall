@@ -19,8 +19,8 @@ func _init():
 	# Idle, Quick Start, Forget Meteor Keys, Microphone, hidden Android Audio
 	# Output, Licences - plus the port's own (5j added Start Distance, 5x
 	# Screen Size, 6g Speech Model, 7c Camera FPS Limit, 7i Faster Voice Typing,
-	# 8b Commands, 8h Reset Settings).
-	assert(_option_count(&"settings") == 38)
+	# The Frame's own options are counted here too.
+	assert(_option_count(&"settings") == 82) # the 4 color picker buttons; Source Code: Beam Length, 8 color sliders
 	assert(MenuSchema.get_tab(&"settings").get("scrollable", false))
 	for row in MenuSchema.get_tab(&"settings")["rows"]:
 		assert(not String(row.get("title", "")).is_empty(), "Settings rows need section titles")

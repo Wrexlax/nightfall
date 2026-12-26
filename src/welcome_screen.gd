@@ -143,10 +143,13 @@ func show_notice(text: String) -> void:
 func clear_notice() -> void:
 	show_notice("")
 
+const QUIET_CONNECT_PRESSES := 3
+var _presses_in_flight := 0
+
 ## A notice about this moment only ("Already connecting to your PC..."): it
 ## goes away by itself after `seconds`, unless another notice has taken its
-## place. Shown with show_notice() it stayed on the welcome screen behind the
-## stream and was still there after the next disconnect (8g, 2026-11-17).
+## place. Shown with show_notice() it would stay on the welcome screen behind
+## the stream, still there after the next disconnect.
 func show_passing_notice(text: String, seconds: float = 4.0) -> void:
 	show_notice(text)
 	await main.get_tree().create_timer(seconds).timeout
@@ -317,7 +320,7 @@ func build_welcome_screen(parent: Node):
 	screen.add_child(title)
 
 	var subtitle = Label.new()
-	subtitle.text = "Moonlight Streaming for Quest"
+	subtitle.text = Localization.t("Unofficial Steam Frame Port") if MenuSchema._IS_FRAME else "Moonlight Streaming for Quest"
 	subtitle.add_theme_font_size_override("font_size", 24)
 	subtitle.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -370,15 +373,27 @@ func build_welcome_screen(parent: Node):
 	connect_btn.name = "WelcomeConnect"
 	connect_btn.custom_minimum_size = Vector2(400, 80)
 	connect_btn.add_theme_font_size_override("font_size", 32)
+	connect_btn.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	connect_btn.add_theme_color_override("font_hover_color", Color(1, 1, 1, 1))
 	connect_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	connect_btn.text = "Connect"
 	screen.add_child(connect_btn)
+
+	# Wake PC keeps the same gap below Connect as the rows below it.
+	var wol_gap = Control.new()
+	wol_gap.name = "WolGap"
+	wol_gap.custom_minimum_size = Vector2(0, 10)
+	wol_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wol_gap.visible = false
+	screen.add_child(wol_gap)
 
 	var wol_btn = Button.new()
 	wol_btn.name = "WelcomeWol"
 	wol_btn.custom_minimum_size = Vector2(400, 60)
 	wol_btn.add_theme_font_size_override("font_size", 24)
-	wol_btn.add_theme_color_override("font_color", Color(0.4, 0.7, 1.0, 0.8))
+	# Same white as the menu's buttons (one white for all button text).
+	wol_btn.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	wol_btn.add_theme_color_override("font_hover_color", Color(1, 1, 1, 1))
 	wol_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	wol_btn.text = "Wake PC"
 	wol_btn.visible = false
@@ -394,10 +409,25 @@ func build_welcome_screen(parent: Node):
 	app_btn.name = "WelcomeAppBtn"
 	app_btn.custom_minimum_size = Vector2(400, 60)
 	app_btn.add_theme_font_size_override("font_size", 24)
+	app_btn.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	app_btn.add_theme_color_override("font_hover_color", Color(1, 1, 1, 1))
 	app_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	app_btn.text = Localization.t("App: %s") % "Desktop"
 	app_btn.visible = false
 	screen.add_child(app_btn)
+
+	# Straight back to Desktop. With a game library imported into the
+	# host there is an app for every game, and the App button only steps
+	# forward through them. Shown while another app is chosen.
+	var desktop_btn = Button.new()
+	desktop_btn.name = "WelcomeDesktopBtn"
+	desktop_btn.custom_minimum_size = Vector2(400, 48)
+	desktop_btn.add_theme_font_size_override("font_size", 20)
+	desktop_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	desktop_btn.text = "Back to Desktop"
+	desktop_btn.visible = false
+	screen.add_child(desktop_btn)
+	desktop_btn.button_down.connect(func(): select_desktop())
 
 	var spacer2 = Control.new()
 	spacer2.name = "Spacer2"
@@ -409,7 +439,8 @@ func build_welcome_screen(parent: Node):
 	change_btn.name = "WelcomeChangeServer"
 	change_btn.custom_minimum_size = Vector2(400, 60)
 	change_btn.add_theme_font_size_override("font_size", 24)
-	change_btn.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+	change_btn.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	change_btn.add_theme_color_override("font_hover_color", Color(1, 1, 1, 1))
 	change_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	change_btn.text = "Select Server"
 	change_btn.visible = false
@@ -424,7 +455,8 @@ func build_welcome_screen(parent: Node):
 	exit_btn.name = "WelcomeExit"
 	exit_btn.custom_minimum_size = Vector2(400, 60)
 	exit_btn.add_theme_font_size_override("font_size", 28)
-	exit_btn.add_theme_color_override("font_color", Color(1, 1, 1, 0.4))
+	exit_btn.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	exit_btn.add_theme_color_override("font_hover_color", Color(1, 1, 1, 1))
 	exit_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	exit_btn.text = "Exit"
 	screen.add_child(exit_btn)
@@ -446,8 +478,13 @@ func build_welcome_screen(parent: Node):
 			# (StreamManager.launch_in_flight() says why, and why here).
 			if main.stream_manager.launch_is_in_flight():
 				main._log("[STREAM] Connect pressed while a launch is in flight: left alone")
-				show_passing_notice("Already connecting to your PC...")
+				# With Quick Start, a press of Connect out of habit is
+				# common; the notice only from the third press in a row.
+				_presses_in_flight += 1
+				if _presses_in_flight >= QUIET_CONNECT_PRESSES:
+					show_passing_notice("Already connecting to your PC...")
 				return
+			_presses_in_flight = 0
 			connect_btn.text = "Connecting..."
 			connect_btn.disabled = true
 			main.start_connect_timeout()
@@ -471,7 +508,7 @@ func build_welcome_screen(parent: Node):
 	)
 	change_btn.pressed.connect(func(): show_welcome_screen("server"))
 	app_btn.button_down.connect(func(): cycle_app())
-	exit_btn.pressed.connect(func(): main.get_tree().quit())
+	exit_btn.pressed.connect(func(): main.exit_app())
 
 func build_server_screen(parent: Node):
 	var screen = VBoxContainer.new()
@@ -645,7 +682,7 @@ func build_ip_screen(parent: Node):
 	ip_input.placeholder_text = "e.g. 192.168.1.100"
 	ip_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Pressing a key below takes the focus from the field; what is highlighted
-	# has to outlive that, so the key can replace it (8w).
+	# has to outlive that, so the key can replace it.
 	ip_input.deselect_on_focus_loss_enabled = false
 	ip_center.add_child(ip_input)
 
@@ -922,10 +959,13 @@ func update_welcome_info():
 		if spacer2: spacer2.visible = true
 		var has_mac = not _get_host_mac(saved_ip).is_empty()
 		if wol_btn: wol_btn.visible = has_mac
+		var wol_gap = ws.get_node_or_null("WolGap")
+		if wol_gap: wol_gap.visible = has_mac
 		if main.current_host_id >= 0:
 			query_app_list()
 		elif not main._available_apps.is_empty():
 			if app_btn: app_btn.text = Localization.t("App: %s") % main._available_apps[main._selected_app_idx].get("name", "Desktop")
+			refresh_desktop_btn()
 	else:
 		if has_hosts:
 			if connect_btn: connect_btn.text = "Connect"
@@ -934,8 +974,11 @@ func update_welcome_info():
 		if host_label: host_label.text = ""
 		if ip_label: ip_label.text = ""
 		if app_btn: app_btn.visible = false
+		refresh_desktop_btn()
 		if change_btn: change_btn.visible = true
 		if wol_btn: wol_btn.visible = false
+		var wol_gap_off = ws.get_node_or_null("WolGap")
+		if wol_gap_off: wol_gap_off.visible = false
 		if spacer1: spacer1.visible = false
 		if spacer2: spacer2.visible = true
 
@@ -1334,7 +1377,7 @@ const PIN_HEAD_HOST := "Enter PIN on Host"
 const PIN_HEAD_METEOR := "Approve pairing on your PC"
 const PIN_HEAD_EXPIRED := "Pairing request expired"
 const PIN_HELP_HOST := "On your PC, open the streaming host's web page (Sunshine, Apollo or Vibepollo), find PIN or Clients, and type this PIN."
-const PIN_HELP_METEOR := "Nightfall Meteor on your PC is asking: choose Yes in its window.\nNo window? Right-click the Meteor icon by the clock and choose Approve pairing."
+const PIN_HELP_METEOR := "Nightfall Frame Meteor on your PC is asking: choose Yes in its window.\nNo window? Right-click the Meteor icon by the clock and choose Approve pairing."
 const PIN_HELP_EXPIRED := "A request lasts one minute. Press Back and pair again, or type the PIN on the host's web page."
 const PIN_HELP_FONT := 28
 const PIN_HELP_WIDTH := 1300.0
@@ -1393,6 +1436,76 @@ func cycle_app():
 	var app_btn = screens.get_node_or_null("WelcomeScreen/WelcomeAppBtn")
 	if app_btn:
 		app_btn.text = Localization.t("App: %s") % app_name
+	refresh_desktop_btn()
+
+## Names Meteor's host gives its own controls, which aren't apps.
+const HOST_CONTROLS := ["Resume", "Terminate", "Remote Monitor", "Remote Input"]
+
+## An app's name without the spaces or zero-width characters a host may put in
+## front of it to keep its list in order.
+static func clean_app_name(name: String) -> String:
+	return name.lstrip(" \u200b\u200c\u200d\ufeff").strip_edges()
+
+## The host's apps with clean names, without its stand-ins. While an app that
+## another paired device started is running, Meteor's host also lists "     Desktop",
+## "  Resume" and the like: spaces in front, and a number that is refused once
+## that app has ended. The saved list keeps them. Choosing the plain entry
+## resumes a running app as well.
+static func own_apps(apps: Array) -> Array:
+	var plain := []
+	for app in apps:
+		if not String(app.get("name", "")).begins_with(" "):
+			plain.append(clean_app_name(String(app.get("name", ""))))
+	var kept := []
+	for app in apps:
+		var shown := String(app.get("name", ""))
+		var clean := clean_app_name(shown)
+		if shown.begins_with(" ") and (clean in plain or clean in HOST_CONTROLS):
+			continue
+		var own: Dictionary = app.duplicate()
+		own["name"] = clean
+		kept.append(own)
+	return kept
+
+## The number to launch `name` with after the host refused some: the newest
+## entry with that name that it hasn't refused, or -1.
+static func untried_app_id(apps: Array, name: String, refused: Array) -> int:
+	var found := -1
+	for app in own_apps(apps):
+		if app["name"] == clean_app_name(name) and not int(app.get("id", -1)) in refused:
+			found = int(app.get("id", -1))
+	return found
+
+## Where Desktop is in a host's app list (order_apps() puts it first), or -1.
+static func desktop_index(apps: Array) -> int:
+	for i in apps.size():
+		if String(apps[i].get("name", "")).strip_edges().to_lower() == "desktop":
+			return i
+	return -1
+
+## Chooses the host's Desktop app in one press.
+func select_desktop():
+	var at := desktop_index(main._available_apps)
+	if at < 0:
+		return
+	main._selected_app_idx = at
+	main._selected_app_id = main._available_apps[at].get("id", 881448767)
+	var app_btn = main.welcome_viewport.get_node_or_null("WelcomeRoot/Screens/WelcomeScreen/WelcomeAppBtn")
+	if app_btn:
+		app_btn.text = Localization.t("App: %s") % main._available_apps[at].get("name", "Desktop")
+	refresh_desktop_btn()
+
+## "Back to Desktop" shows while the App button does and another app is chosen.
+func refresh_desktop_btn():
+	var ws = main.welcome_viewport.get_node_or_null("WelcomeRoot/Screens/WelcomeScreen")
+	if ws == null:
+		return
+	var app_btn = ws.get_node_or_null("WelcomeAppBtn")
+	var desktop_btn = ws.get_node_or_null("WelcomeDesktopBtn")
+	if desktop_btn == null:
+		return
+	var at := desktop_index(main._available_apps)
+	desktop_btn.visible = app_btn != null and app_btn.visible and at >= 0 and main._selected_app_idx != at
 
 # The address to pair with, in the form main.parse_ip_port() reads: the bare
 # address on the default port, else "ip:port", or "[v6]:port" for IPv6.
@@ -1407,6 +1520,7 @@ static func pair_address(ip: String, port: int) -> String:
 # the first entry is preselected - so pin Desktop, then Steam, ahead of the rest.
 # Everything else keeps the host's order.
 static func order_apps(apps: Array) -> Array:
+	apps = own_apps(apps)
 	var rank := func(app) -> int:
 		var name := String(app.get("name", "")).strip_edges().to_lower()
 		if name == "desktop":
@@ -1441,6 +1555,7 @@ func query_app_list():
 				if app_btn:
 					app_btn.text = Localization.t("App: %s") % app_name
 					app_btn.visible = true
+					refresh_desktop_btn()
 	)
 
 func _get_host_mac(ip: String) -> String:

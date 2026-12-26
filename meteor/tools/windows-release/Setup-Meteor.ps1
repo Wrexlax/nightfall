@@ -1,13 +1,17 @@
 param([switch]$EnableHost,[switch]$EnablePCVR,[switch]$EnableVDA,[string]$SteamRoot='',
-    [string]$Root='',[switch]$Quiet,[switch]$PreviewSteamVRRegistration,[switch]$RefreshPCVRMetadata)
+    [string]$Root='',[switch]$Quiet,[switch]$PreviewSteamVRRegistration,[switch]$RefreshPCVRMetadata,[switch]$FromSetup)
 # Installed setup entry point. All runtime inputs must live beside Meteor.
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'Meteor-Cli.ps1')
 $exe=Join-Path $PSScriptRoot 'nightfall-meteor.exe'
 $runtime=Join-Path $PSScriptRoot 'runtime\xr'
-if(-not $Root){$Root=Join-Path $env:LOCALAPPDATA 'Nightfall Meteor\xr\windows'}
+# Steam Frame port: Meteor's folders are named 'Nightfall Frame Meteor' (apart
+# from upstream's 'Nightfall Meteor'). Meteor takes over the old-named ones
+# itself, before this script makes the new ones.
+Start-Process -FilePath $exe -ArgumentList '--adopt-old-folders' -Wait -WindowStyle Hidden -ErrorAction SilentlyContinue
+if(-not $Root){$Root=Join-Path $env:LOCALAPPDATA 'Nightfall Frame Meteor\xr\windows'}
 $summary=[ordered]@{ok=$false;host_enabled=$false;pcvr_enabled=$false;games=@();warnings=@()}
-$data=Join-Path $env:LOCALAPPDATA 'Nightfall Meteor'
+$data=Join-Path $env:LOCALAPPDATA 'Nightfall Frame Meteor'
 New-Item -ItemType Directory -Force $data | Out-Null
 function WriteJson([string]$Path,$Value) {
     New-Item -ItemType Directory -Force (Split-Path $Path) | Out-Null
@@ -63,7 +67,9 @@ try {
             WriteJson (Join-Path $Root 'steamvr-runtime\xr-windows.json') $shared
             $rootConfig=Join-Path $Root 'xr-windows.json'
             $previous=if(Test-Path $rootConfig){Get-Content $rootConfig -Raw | ConvertFrom-Json}else{$null}
-            if(-not $previous -or $previous.library_only){WriteJson $rootConfig $shared}
+            # Also when it names a SteamVR driver that is no longer there (an
+            # earlier install's folder, gone after an upgrade).
+            if(-not $previous -or $previous.library_only -or ($previous.steamvr_driver -and -not (Test-Path -LiteralPath (Join-Path $previous.steamvr_driver 'driver.vrdrivermanifest')))){WriteJson $rootConfig $shared}
             $registration=& (Join-Path $PSScriptRoot 'SteamVR-Driver.ps1') -Action Register -AppRoot $PSScriptRoot -SteamVRRoot $steamvr -Preview:$PreviewSteamVRRegistration
             $summary.steamvr_driver=$registration | ConvertFrom-Json
             if(-not $summary.steamvr_driver.registered -and -not $PreviewSteamVRRegistration){throw 'Meteor SteamVR driver registration did not complete'}
@@ -138,8 +144,18 @@ try {
         } else {$summary.warnings+='No installed VR apps were discovered. Start Steam to refresh its app list, then run Meteor setup again.'}
     }
     if($EnableVDA) {
-        [IO.File]::WriteAllText((Join-Path $data 'pending-vda-download'),'',([Text.UTF8Encoding]::new($false)))
-        $summary.vda_requested=$true
+        # Steam Frame port: asked for again only where it isn't there yet (in
+        # AppData, or in the administrator copy). Meteor switches to the model
+        # after a download, so an update would undo another choice made since.
+        $there=@($data,(Join-Path $PSScriptRoot 'administrator\userdata\Local') | Where-Object {Test-Path -Path (Join-Path $_ 'runtime\tensorrt-*\nvinfer_10.dll')})
+        $pending=Join-Path $data 'pending-vda-download'
+        if($there.Count) {
+            Remove-Item -LiteralPath $pending -Force -ErrorAction SilentlyContinue
+            $summary.vda_there=$true
+        } else {
+            [IO.File]::WriteAllText($pending,'',([Text.UTF8Encoding]::new($false)))
+            $summary.vda_requested=$true
+        }
     }
     $summary.ok=$true
 } catch {
@@ -147,10 +163,17 @@ try {
 } finally {
     [IO.File]::WriteAllText((Join-Path $data 'setup-summary.json'),($summary | ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
 }
+# Steam Frame port: the administrator copy keeps its own list of VR games. Setup
+# itself updates it afterwards (-FromSetup); from Start, Windows asks first.
+if(-not $FromSetup -and $EnablePCVR -and $summary.ok -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'run-as-administrator')) -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'administrator\protected-copy'))) {
+    try {
+        Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -Local "{1}" -Roaming "{2}"' -f (Join-Path $PSScriptRoot 'Admin-Copy.ps1'),$data,(Join-Path $env:APPDATA 'Nightfall Frame Meteor'))
+    } catch {$summary.warnings+='Meteor runs as administrator, and its list of VR games was not updated because Windows was not given permission. Run this again to update it.'}
+}
 if(-not $Quiet -and (-not $summary.ok -or $summary.warnings.Count)) {
     Add-Type -AssemblyName System.Windows.Forms
     $message=if($summary.ok){$summary.warnings -join "`r`n`r`n"}else{"Meteor setup needs attention: $($summary.error)"}
-    [Windows.Forms.MessageBox]::Show($message,'Nightfall Meteor setup') | Out-Null
+    [Windows.Forms.MessageBox]::Show($message,'Nightfall Frame Meteor setup') | Out-Null
 }
 $summary | ConvertTo-Json -Depth 6
 if(-not $summary.ok){exit 1}

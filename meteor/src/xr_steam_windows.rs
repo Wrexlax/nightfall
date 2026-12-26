@@ -125,6 +125,11 @@ pub(crate) fn start_broker(root:&Path)->io::Result<Broker> {
         while !quit.load(std::sync::atomic::Ordering::Acquire) {
             crate::xr_windows::expire_steam(&root);
             match listener.poll(None) {
+                // Steam Frame port: not for Meteor with administrator rights.
+                Ok(Some((_,mut socket))) if crate::config::protected_root().is_some()=>{
+                    log::warn!("Steam launch refused: Meteor runs as administrator and takes no commands from other programs");
+                    let _=reject(&mut socket,"Meteor runs as administrator. Start this game from VR Apps in Nightfall instead.");
+                },
                 Ok(Some((launch,socket)))=>{let id=launch.app_id.clone();match crate::xr_windows::queue_steam(&root,launch,socket){
                     Ok(())=>log::info!("Steam requested native XR catalog app {id}"),Err(e)=>log::warn!("Steam catalog launch rejected: {e}"),
                 }},

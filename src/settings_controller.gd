@@ -337,11 +337,16 @@ func get_auto_selection() -> Dictionary:
 		# than throw if it somehow does.
 		var quest2_cls = cls if QUEST2_AUTO_TABLE.has(cls) else "HD"
 		return QUEST2_AUTO_TABLE[quest2_cls][main.settings.passthrough_enabled]
+	# The pass-through column on the Frame too: a wide stream kept full size
+	# with pass-through on runs the graphics chip into its heat slowdown with
+	# several screens; the smaller stream is the cooler choice.
 	return AUTO_TABLE[cls][main.settings.passthrough_enabled]
 
 func _save_setting(btn: Button, label: String):
 	if btn:
 		main.ui_controller.update_option_btn(btn, label)
+		# Each change in the log, to line up with performance figures.
+		main._log("[SETTING] %s %s: %s" % [Time.get_time_string_from_system(), String(btn.name).trim_prefix("_ui_").trim_suffix("_btn"), label])
 	main.state_manager.save_state()
 
 func cycle_sbs_mode():
@@ -447,6 +452,27 @@ func _ai_3d_model_indices_for_type(want_gpu: bool) -> Array:
 # current selection doesn't belong to it (e.g. switching CPU->GPU while
 # DA-V2-252 was selected).
 func cycle_ai_3d_type():
+	if main.device_is_steam_frame:
+		# On the Frame, Type ("Runs On") is where the depth is made: the PC
+		# (Meteor) or one of the headset's two chips; going from chip to chip keeps the size, or the nearest it has.
+		if not _ai_3d_supported() or not frame_depth_available():
+			return
+		if main.settings.host.sbs_mode > 0 or main.settings.host.ai_3d_speed == 0:
+			return
+		var offered := meteor_depth_offered()
+		var next := next_frame_depth_place(offered, meteor_depth_selected(), frame_depth_model(), frame_depth_present())
+		if next["place"] == FRAME_PLACE_PC:
+			main.settings.host.ai_3d_meteor_declined = false
+		else:
+			main.settings.frame_depth_model = next["model"]
+			# Declining Meteor is only a choice while it is on offer (and is
+			# kept for this PC, as on the other devices).
+			if offered:
+				main.settings.host.ai_3d_meteor_declined = true
+		_save_setting(main._ui_3d_type_btn, get_depth_backend_label())
+		main.ui_controller.update_3d_btn_state()
+		_schedule_ai_3d_commit(0.8)
+		return
 	if not _ai_3d_supported() or ai3d_options_locked():
 		return
 	if main.settings.host.sbs_mode > 0 or main.settings.host.ai_3d_speed == 0:
@@ -670,12 +696,12 @@ func reset_ai_3d_effect_settings():
 	main.ui_controller.update_stereo_shader()
 	_schedule_ai_3d_commit()
 
-# Stands for Nightfall Meteor's host depth in the Model cycle. Not an index
+# Stands for Nightfall Frame Meteor's host depth in the Model cycle. Not an index
 # into ai_3d_models: Meteor is only offered per stream, so it never replaces
 # the saved on-device model (see meteor_depth_selected()).
 const MODEL_METEOR := -1
 
-## The PC's Nightfall Meteor offered host depth for the current stream.
+## The PC's Nightfall Frame Meteor offered host depth for the current stream.
 func meteor_depth_offered() -> bool:
 	return not primary_is_browser() and main.is_streaming and main.stream_manager != null and not main.stream_manager.meteor_depth_info().is_empty()
 
@@ -702,12 +728,89 @@ func meteor_depth_selected() -> bool:
 # --- Steam Frame: on-headset depth (frame_depth_engine.h) ---
 # In the order of the native engine's models: ZipDepth at 512x288, and the
 # 256 pixel 8-bit one, which is several times lighter on the processor. The
-# third is Meteor's own model on the headset's graphics chip (a test in 7j;
-# since 7k its work is ranked below Nightfall's drawing, and it holds every
-# display rate). It is only offered where the build has that engine and the
-# model's files.
-const FRAME_DEPTH_LABELS: Array[String] = ["Headset: Detail", "Headset: Light", "Headset: GPU"]
+# third is Meteor's own model on the headset's graphics chip (its work ranked
+# below Nightfall's drawing, so it holds every display rate). It is only
+# offered where the build has that engine and the model's files.
+# Three more are the original Nightfall's own EdgePad exports for its Quest
+# app, on the processor: the widescreen one, a 256 and a 384.
+# A size and a chip are chosen apart, as the original's Quest app has Quality
+# and Type. Quality steps through the sizes; Type says which chip runs it.
+# Each pair is one of the native engine's models. The two ZipDepth files
+# (models 0 and 1) are not offered or shipped: they cost the same as the
+# EdgePad files of their size on the processor; a saved choice of one becomes
+# the EdgePad file of that size.
+const FRAME_DEPTH_LABELS: Array[String] = ["Headset: Detail 512", "Headset: Light 256", "Headset: Detail 512",
+		"Headset: Detail 512", "Headset: Light 256", "Headset: Balanced 384",
+		"Headset: Light 256", "Headset: Balanced 384", "Headset: Fine 672"]
 const FRAME_DEPTH_GPU_MODEL := 2
+## The sizes, smallest first, and the native model for each on each chip.
+const FRAME_DEPTH_SIZES: Array[int] = [256, 384, 512, 672]
+const FRAME_DEPTH_ON_PROCESSOR := {256: 4, 384: 5, 512: 3}
+const FRAME_DEPTH_ON_GRAPHICS := {256: 6, 384: 7, 512: 2, 672: 8}
+const FRAME_DEPTH_LEGACY := {0: 3, 1: 4}
+
+## The size of a native model (0 if it isn't one of the pairs).
+static func frame_depth_size_of(model: int) -> int:
+	model = FRAME_DEPTH_LEGACY.get(model, model)
+	for size in FRAME_DEPTH_SIZES:
+		if FRAME_DEPTH_ON_PROCESSOR.get(size, -1) == model or FRAME_DEPTH_ON_GRAPHICS.get(size, -1) == model:
+			return size
+	return 0
+
+static func frame_depth_model_on_graphics(model: int) -> bool:
+	return FRAME_DEPTH_ON_GRAPHICS.values().has(model)
+
+## The model for a size on the other chip: that size if `present` (the native
+## models whose files are here) has it there, else the nearest size that is.
+## -1 when the other chip has nothing.
+static func frame_depth_other_chip(model: int, present: Array) -> int:
+	return frame_depth_on_chip(model, not frame_depth_model_on_graphics(model), present)
+
+## The model of `model`'s size on one chip: that size if `present` has it
+## there, else the nearest size that chip has. -1 when it has none.
+static func frame_depth_on_chip(model: int, to_graphics: bool, present: Array) -> int:
+	var table: Dictionary = FRAME_DEPTH_ON_GRAPHICS if to_graphics else FRAME_DEPTH_ON_PROCESSOR
+	var size := frame_depth_size_of(model)
+	var best := -1
+	var best_gap := 1 << 30
+	for s in FRAME_DEPTH_SIZES:
+		if table.has(s) and present.has(table[s]) and absi(s - size) < best_gap:
+			best = table[s]
+			best_gap = absi(s - size)
+	return best
+
+## Runs On is one button for the three places the depth can be made:
+## the PC (Nightfall Frame Meteor, when the stream passes through one that offers
+## depth), the headset's graphics chip, the headset's processor. Quality is
+## then only the size.
+const FRAME_PLACE_PC := 0
+const FRAME_PLACE_GRAPHICS := 1
+const FRAME_PLACE_PROCESSOR := 2
+
+## The place after the one in use, and the headset model that goes with it:
+## {"place", "model"}. Places with nothing to offer are passed over.
+static func next_frame_depth_place(meteor_offered: bool, meteor_selected: bool, model: int, present: Array) -> Dictionary:
+	var places: Array[int] = []
+	if meteor_offered:
+		places.append(FRAME_PLACE_PC)
+	if frame_depth_on_chip(model, true, present) >= 0:
+		places.append(FRAME_PLACE_GRAPHICS)
+	if frame_depth_on_chip(model, false, present) >= 0:
+		places.append(FRAME_PLACE_PROCESSOR)
+	var now := FRAME_PLACE_PC if meteor_selected else (FRAME_PLACE_GRAPHICS if frame_depth_model_on_graphics(model) else FRAME_PLACE_PROCESSOR)
+	if places.is_empty():
+		return {"place": now, "model": model}
+	var next: int = places[(places.find(now) + 1) % places.size()]
+	return {"place": next, "model": model if next == FRAME_PLACE_PC else frame_depth_on_chip(model, next == FRAME_PLACE_GRAPHICS, present)}
+
+## The models Quality steps through for the chip `model` runs on, smallest first.
+static func frame_depth_sizes_offered(model: int, present: Array) -> Array[int]:
+	var table: Dictionary = FRAME_DEPTH_ON_GRAPHICS if frame_depth_model_on_graphics(model) else FRAME_DEPTH_ON_PROCESSOR
+	var out: Array[int] = []
+	for s in FRAME_DEPTH_SIZES:
+		if table.has(s) and present.has(table[s]):
+			out.append(table[s])
+	return out
 
 ## Whether this build can make the depth on the headset itself. Asked every
 ## frame, and the answer can't change while the app runs, so it is kept.
@@ -722,30 +825,53 @@ func frame_depth_available() -> bool:
 			main._log("[DEPTH] on-headset depth: %s" % ("in this build" if _frame_depth_there else "not in this build (Meteor only)"))
 	return _frame_depth_there
 
-## How many of FRAME_DEPTH_LABELS this headset can use: the two processor
-## models, and the graphics-chip one where it is there.
-var _frame_depth_models := 0
+## The native models whose files are on this headset (asked once).
+var _frame_depth_present: Array = []
+var _frame_depth_asked := false
 
+func frame_depth_present() -> Array:
+	if not _frame_depth_asked and frame_depth_available():
+		_frame_depth_asked = true
+		for model in FRAME_DEPTH_LABELS.size():
+			if main.stream_backend.decoder_depth_model_present(model):
+				_frame_depth_present.append(model)
+		var on_graphics := _frame_depth_present.filter(func(m): return frame_depth_model_on_graphics(m))
+		main._log("[DEPTH] on-headset depth on the graphics chip: %s; headset models here: %s (graphics chip: %s)" % [
+			"offered" if not on_graphics.is_empty() else "not in this build", _frame_depth_present, on_graphics])
+	return _frame_depth_present
+
+## How many headset models this headset can use.
 func frame_depth_model_count() -> int:
-	if _frame_depth_models == 0 and frame_depth_available():
-		var gpu: bool = main.stream_backend.decoder_depth_model_present(FRAME_DEPTH_GPU_MODEL)
-		_frame_depth_models = FRAME_DEPTH_LABELS.size() if gpu else FRAME_DEPTH_GPU_MODEL
-		main._log("[DEPTH] on-headset depth on the graphics chip: %s" % ("offered (test)" if gpu else "not in this build"))
-	return maxi(_frame_depth_models, 1)
+	return maxi(frame_depth_present().size(), 1)
 
-## The headset model in use: the saved one, or the first when that one isn't here.
+## The headset model in use: the saved one; where its files aren't here, the
+## 512 on the graphics chip, then on the processor, then whatever is here.
 func frame_depth_model() -> int:
-	var saved: int = main.settings.frame_depth_model
-	return saved if saved < frame_depth_model_count() else 0
+	var present := frame_depth_present()
+	var saved: int = FRAME_DEPTH_LEGACY.get(main.settings.frame_depth_model, main.settings.frame_depth_model)
+	if present.has(saved) or present.is_empty():
+		return saved
+	for fallback in [FRAME_DEPTH_GPU_MODEL, FRAME_DEPTH_ON_PROCESSOR[512]]:
+		if present.has(fallback):
+			return fallback
+	return present[0]
+
+func frame_depth_on_graphics() -> bool:
+	return frame_depth_model_on_graphics(frame_depth_model())
 
 ## The Frame's Model choices in turn: Meteor first while it is offered, then
 ## the headset's own models. Returns MODEL_METEOR or a headset model's number.
-static func next_frame_depth_choice(meteor_offered: bool, meteor_selected: bool, model: int, models: int = 2) -> int:
+## `models`: the headset models to step through, in order (a number N means 0 to N-1).
+static func next_frame_depth_choice(meteor_offered: bool, meteor_selected: bool, model: int, models: Variant = 2) -> int:
 	var choices: Array[int] = []
 	if meteor_offered:
 		choices.append(MODEL_METEOR)
-	for i in models:
-		choices.append(i)
+	if models is Array:
+		for m in models:
+			choices.append(int(m))
+	else:
+		for i in int(models):
+			choices.append(i)
 	var at := 0 if (meteor_offered and meteor_selected) else choices.find(model)
 	return choices[(maxi(at, -1) + 1) % choices.size()]
 
@@ -761,16 +887,12 @@ func cycle_ai_3d_model():
 			return
 		if main.settings.host.sbs_mode > 0 or main.settings.host.ai_3d_speed == 0:
 			return
-		var offered := meteor_depth_offered()
-		var choice := next_frame_depth_choice(offered, meteor_depth_selected(), frame_depth_model(), frame_depth_model_count())
-		if choice == MODEL_METEOR:
-			main.settings.host.ai_3d_meteor_declined = false
-		else:
-			main.settings.frame_depth_model = choice
-			# Declining Meteor is only a choice while it is on offer (and is
-			# kept for this PC, as on the other devices).
-			if offered:
-				main.settings.host.ai_3d_meteor_declined = true
+		# Quality is the size of the headset's model. While the PC
+		# makes the depth there is none to choose here (Meteor's own
+		# settings pick its model), and Runs On is where to leave the PC.
+		if meteor_depth_selected():
+			return
+		main.settings.frame_depth_model = next_frame_depth_choice(false, false, frame_depth_model(), frame_depth_sizes_offered(frame_depth_model(), frame_depth_present()))
 		_save_setting(main._ui_3d_btn, get_depth_model_label())
 		main.ui_controller.update_3d_btn_state()
 		_schedule_ai_3d_commit(0.8)
@@ -1059,6 +1181,14 @@ func _frame_depth_running() -> bool:
 ## The rate last sent to the model by Auto; -1 while the model isn't running,
 ## so the first second it runs again sends the rate afresh.
 var _frame_depth_rate_sent := -1
+var _frame_depth_heat := false
+
+## Whether the headset is slowing a chip ("gpu" or "cpu") to cool it.
+func headset_slowed(chip: String) -> bool:
+	var ui = main.ui_controller
+	if ui == null or ui.get("_headset") == null:
+		return false
+	return ui._headset.slowed(chip)
 
 func _pace_frame_depth(sample: Dictionary) -> void:
 	if not _frame_depth_running():
@@ -1070,22 +1200,27 @@ func _pace_frame_depth(sample: Dictionary) -> void:
 	var app_fps := float(sample.get("app_fps", 0.0))
 	var model_ms: float = main.stream_backend.get_depth_last_inference_ms() if main.stream_backend else 0.0
 	var before := _frame_depth_auto.rate()
-	_frame_depth_auto.on_sample(app_fps, float(main.display_refresh_rate), model_ms)
+	# While the headset slows the chip this model runs on, half its capacity instead of 80%.
+	var heat := headset_slowed("gpu" if frame_depth_model_on_graphics(frame_depth_model()) else "cpu")
+	if heat != _frame_depth_heat:
+		_frame_depth_heat = heat
+		main._log("[DEPTH] Auto %s" % ("eases off: the headset is slowing that chip to cool it" if heat else "back to its usual share: the slowdown is over"))
+	_frame_depth_auto.on_sample(app_fps, float(main.display_refresh_rate), model_ms, heat)
 	var rate := _frame_depth_auto.rate()
 	if rate == _frame_depth_rate_sent or not main.stream_backend:
 		return
 	_frame_depth_rate_sent = rate
 	main.stream_backend.set_depth_hz_cap(rate)
-	main._log("[DEPTH] Auto rate %d a second%s (app %.0f of %.0f fps; model %.0f ms a map, so at most %d)" % [
+	main._log("[DEPTH] Auto rate %d a second%s (app %.0f of %.0f fps; model %.0f ms a map, so at most %d%s)" % [
 		rate, "" if rate == before else ", from %d" % before, app_fps, float(main.display_refresh_rate),
-		model_ms, FrameDepthAutoRate.model_ceiling(model_ms)])
+		model_ms, FrameDepthAutoRate.model_ceiling(model_ms, heat), ", heat" if heat else ""])
 
 ## Steam Frame: Advanced Settings > Faster Voice Typing. While a clip is being
 ## worked out, the headset's depth model runs only this often, so the speech
-## model has the processor: with Headset: Detail running, the Small speech
-## model took about half the clip's length to type it out (7h log: 15.8 s for
-## 30 s of speech) against about a third without a depth model, and running
-## the depth model a little less often (Hz Cap Auto) made no difference.
+## model has the processor: with a processor depth model running, the Small
+## speech model takes about half the clip's length to type it out against
+## about a third without one, and running the depth model a little less often
+## makes no difference.
 const VOICE_DEPTH_RATE := 4
 ## No clip takes this long (the longest is 30 s of speech, about 16 s of work):
 ## past it the model goes back to its rate even if voice typing never said
@@ -1100,10 +1235,9 @@ func voice_easing_depth() -> bool:
 		and frame_depth_on_processor()
 
 ## The speech model runs on the processor. A depth model on the graphics chip
-## is not in its way (7j: 2.0 s for a sentence with the option off, as quick
-## as Detail with it on), so there is nothing to ease.
+## is not in its way, so there is nothing to ease.
 func frame_depth_on_processor() -> bool:
-	return frame_depth_model() != FRAME_DEPTH_GPU_MODEL
+	return not frame_depth_on_graphics()
 
 ## Voice typing says when a clip starts and stops being worked out.
 func set_voice_working(working: bool) -> void:
@@ -1126,7 +1260,41 @@ func cycle_link_mode():
 	_save_setting(main._ui_second_link_btn, FrameSecondLink.MODE_LABELS[main.settings.frame_link_mode])
 	main.link_mode_changed()
 
+## How many of the processor's cores voice typing uses (not offered in the
+## menu; 3, the quickest). The speech model is loaded again with a new number
+## (it is told at loading).
+const VOICE_THREAD_CHOICES := [4, 3, 2]
+const VOICE_THREADS_DEFAULT := 3
+static func next_voice_threads(now: int) -> int:
+	var i := VOICE_THREAD_CHOICES.find(now)
+	return VOICE_THREAD_CHOICES[(i + 1) % VOICE_THREAD_CHOICES.size()] if i >= 0 else VOICE_THREAD_CHOICES[0]
+
+func toggle_voice_threads():
+	if needs_speech_model():
+		return
+	if main.voice_typing and main.voice_typing.is_busy():
+		if main.comp:
+			main.comp.show_notice("Voice typing is busy. Try again in a moment.", 2.5)
+		return
+	# 4, 3, 2 (more is slower: the cores are shared with drawing and the
+	# depth model).
+	main.settings.frame_voice_threads = next_voice_threads(main.settings.frame_voice_threads)
+	_save_setting(main._ui_voice_threads_btn, str(main.settings.frame_voice_threads))
+	main._log("[VOICE] Voice Threads set to %d" % main.settings.frame_voice_threads)
+	if main.voice_typing:
+		main.voice_typing.reload_model()
+
+## Smooth Video, not offered in the menu (StreamBackend.apply_smooth_video).
+func toggle_smooth_video():
+	main.settings.frame_smooth_video = not main.settings.frame_smooth_video
+	_save_setting(main._ui_smooth_video_btn, "On" if main.settings.frame_smooth_video else "Off")
+	main._log("[SMOOTH] Smooth Video: %s" % ("On" if main.settings.frame_smooth_video else "Off"))
+	if main.stream_backend:
+		main.stream_backend.apply_smooth_video(main.settings.frame_smooth_video, main.display_refresh_rate)
+
 func toggle_voice_eases_depth():
+	if needs_speech_model():
+		return
 	var eased := voice_easing_depth()
 	main.settings.frame_voice_eases_depth = not main.settings.frame_voice_eases_depth
 	_save_setting(main._ui_voice_ease_btn, "On" if main.settings.frame_voice_eases_depth else "Off")
@@ -1143,6 +1311,7 @@ func is_ai3d_adaptive_active() -> bool:
 
 # Called once per second with the app/video frame-rate telemetry sample.
 func on_performance_sample(sample: Dictionary) -> void:
+	_bg_heat_tick(Time.get_ticks_msec() / 1000.0)
 	if frame_depth_auto():
 		_pace_frame_depth(sample)
 		return
@@ -1172,6 +1341,10 @@ func get_ai_3d_gpu_priority_label() -> String:
 # refresh_depth_backend_status() below for how a GPU failure is surfaced
 # instead: a persistent status message, not a quiet backend swap).
 func get_depth_backend_label() -> String:
+	if main.device_is_steam_frame and frame_depth_available():
+		if meteor_depth_selected():
+			return "PC (Meteor)"
+		return "Graphics Chip" if frame_depth_on_graphics() else "Processor"
 	if get_depth_backend_index() != AI3D_BACKEND_GPU:
 		return "CPU"
 	return "Vulkan" if OS.get_name() == "Linux" else "GPU"
@@ -1439,8 +1612,22 @@ func toggle_passthrough():
 
 # Steam Frame: is the screen a mesh in the 3D scene (curved, or Flat Screen:
 # 3D Scene) rather than a layer? For the [FRAME-COST] log line.
+## "Artemis (layers)" needs SteamVR's curved layers (2.19 and later). Without them it is drawn the normal way, in the 3D scene, as
+## with a screen drawn in the 3D scene.
+func curved_layers_offered() -> bool:
+	return main.comp != null and main.comp.get("curved_layers_offered") == true
+
+## Artemis drawn as layers right now (the 3D scene see-through behind it).
+func artemis_as_layers() -> bool:
+	return shown_background(main.settings.background_mode) == main.ARTEMIS_LAYERS_MODE and not _screen_drawn_in_scene() and curved_layers_offered()
+
 func _screen_drawn_in_scene() -> bool:
 	if not main.device_is_steam_frame:
+		return false
+	# A curved screen drawn sharp on layers (Curved Screen: Layer) is
+	# out of the 3D scene, like the flat screen: the sky can use smaller eye
+	# pictures then too.
+	if main.get("frame_sharp_curve") != null and main.frame_sharp_curve.active:
 		return false
 	return main.comp == null or not main.comp.in_use or main.comp.get("_frame_curve_active") == true
 
@@ -1471,22 +1658,105 @@ func apply_passthrough(enable: bool):
 		interface.environment_blend_mode = XRInterface.XR_ENV_BLEND_MODE_ALPHA_BLEND
 	else:
 		interface.environment_blend_mode = XRInterface.XR_ENV_BLEND_MODE_OPAQUE
-		main.get_viewport().transparent_bg = false
+		# Straight to what apply_background() sets (see-through for
+		# Artemis drawn as layers), not off and back on in the same frame.
+		main.get_viewport().transparent_bg = artemis_as_layers()
 		apply_background(main.settings.background_mode)
 	fade.apply(enable, main.settings.passthrough_fade_pct)
+	update_sky_in_passthrough()
 	main._log("[PASSTHROUGH] fade %d%% via %s" % [main.settings.passthrough_fade_pct, fade.method])
 
+## At 144 Hz and up, 144 comes first: an Artemis background is shown as
+## Black (the choice is kept, and comes back at 120 Hz and below). With
+## Artemis, SteamVR held Nightfall to half rate most seconds at 144 (82% of
+## seconds against 17% with Black, in a test log). In passthrough, Camera
+## FPS Limit's drop to 90 brings Artemis back.
+## Artemis is shown at 90 Hz and below; above that (120, 144) its layers
+## cost dropped frames (doubled images on head turns) and heat.
+const ARTEMIS_MAX_HZ := 100.0
+func artemis_held_for_rate(mode: int) -> bool:
+	return main.device_is_steam_frame and main.settings.bg_rate_guard() and main.display_refresh_rate >= ARTEMIS_MAX_HZ \
+		and mode > 0 and mode < main.background_labels.size() and String(main.background_labels[mode]).begins_with("Artemis")
+
+func shown_background(mode: int) -> int:
+	if artemis_held_for_rate(mode):
+		return 0
+	# Nightfall's own picture stays black; SteamVR shows its surroundings in its
+	# place (poll_steamvr_view).
+	if mode == main.STEAMVR_MODE:
+		return 0
+	# Artemis Bright is drawn as Artemis, from its own picture (sync_artemis_version).
+	return main.ARTEMIS_LAYERS_MODE if mode == main.ARTEMIS_BRIGHT_MODE else mode
+
+## Artemis: the real-numbers picture, packed as the version "real"; Artemis
+## Bright: the main picture (Base brightness).
+const ARTEMIS_REAL_VERSION := "real"
+func sync_artemis_version(mode: int) -> void:
+	if not mode in [main.ARTEMIS_LAYERS_MODE, main.ARTEMIS_BRIGHT_MODE]:
+		return
+	var want: String = ARTEMIS_REAL_VERSION if mode == main.ARTEMIS_LAYERS_MODE else ""
+	if SkyLayers.version == want:
+		return
+	SkyLayers.version = want
+	main._log("[SKY] Artemis picture: %s" % ("Bright (Base)" if want == "" else "real numbers"))
+	if main.get("sky_layers"):
+		main.sky_layers.rebuild()
+
+## The display rate changed: Artemis held or given back.
+var _artemis_held := false
+func display_rate_changed() -> void:
+	var held := artemis_held_for_rate(main.settings.background_mode)
+	if held == _artemis_held:
+		return
+	_artemis_held = held
+	main._log("[BACKGROUND] Artemis %s at %.0f Hz" % ["shown as Black" if held else "back", main.display_refresh_rate])
+	if held and main.comp:
+		main.comp.show_notice("Above 90 Hz this background shows as black, so the rate holds steady.\nIt comes back at 90 Hz and below (Advanced Settings > Background Safeguard).", 5.0)
+	if main.ui_controller and main._ui_bg_btn:
+		main.ui_controller.update_option_btn(main._ui_bg_btn, background_label())
+	if main.settings.passthrough_enabled:
+		update_sky_in_passthrough()
+	else:
+		apply_background(main.settings.background_mode)
+
+## The Background button: the chosen background, and "(Black now)" while
+## Background Safeguard shows Artemis as Black.
+func background_label() -> String:
+	var mode: int = clampi(main.settings.background_mode, 0, main.background_labels.size() - 1)
+	return main.background_labels[mode] + (" (Black now)" if artemis_held_for_rate(mode) or steamvr_view_held(mode) else "")
+
+## Advanced Settings > Background Safeguard.
+func toggle_bg_rate_guard():
+	main.settings.frame_bg_rate_guard = not main.settings.frame_bg_rate_guard
+	_save_setting(main._ui_bg_guard_btn, "On" if main.settings.frame_bg_rate_guard else "Off")
+	_artemis_held = not artemis_held_for_rate(main.settings.background_mode)
+	display_rate_changed()
+
 func cycle_background():
-	main.settings.background_mode = (main.settings.background_mode + 1) % main.background_labels.size()
+	main.settings.background_mode = next_background(main.settings.background_mode, main.background_labels.size(), main.device_is_steam_frame)
+	_background_picked()
+
+func _background_picked():
 	apply_background(main.settings.background_mode)
-	_save_setting(main._ui_bg_btn, main.background_labels[main.settings.background_mode])
+	update_sky_in_passthrough()
+	_save_setting(main._ui_bg_btn, background_label())
 
 func apply_background(bg_mode: int):
+	sync_artemis_version(bg_mode)
 	if "pcvr_test" in main and main.pcvr_test.is_exclusive(): return
 	if not main.is_xr_active or main.settings.passthrough_enabled:
 		return
+	bg_mode = shown_background(bg_mode)
 	_hide_all_backgrounds()
+	if main.bg_manager:
+		main.bg_manager.set_over_room(-1.0)
 	main.world_env.environment.background_color = Color(0, 0, 0, 1 if bg_mode == 0 else 0)
+	# The layers sit behind Nightfall's picture, which is
+	# see-through wherever nothing is drawn (Passthrough is off here).
+	var layers_now: bool = bg_mode == main.ARTEMIS_LAYERS_MODE and not _screen_drawn_in_scene() and curved_layers_offered()
+	main.get_viewport().transparent_bg = layers_now
+	# Which background, so a log's frame times can be read by it.
+	main._log("[BACKGROUND] %s" % (main.background_labels[bg_mode] if bg_mode >= 0 and bg_mode < main.background_labels.size() else str(bg_mode)))
 	if bg_mode > 0:
 		var bg_idx = bg_mode - 1
 		if bg_idx >= 0 and bg_idx < main.bg_names.size():
@@ -1494,6 +1764,25 @@ func apply_background(bg_mode: int):
 			if bg:
 				bg.visible = true
 				bg.emitting = true
+		var sky: int = main.sky_variant(bg_mode)
+		if main.night_sky:
+			main.night_sky.overhead_from_deg = -1.0
+		if sky >= 0 and main.night_sky:
+			main.night_sky.set_see_through(-1.0)
+			main.night_sky.show_sky(sky)
+		if layers_now and main.sky_layers:
+			main.sky_layers.set_fade(1.0)
+			main.sky_layers.show_layers(main.xr_origin)
+			# The patch overhead is a layer too (SkyLayers): the sky
+			# sphere stays hidden, so nothing of the sky is in the 3D scene.
+			if main.night_sky:
+				main.night_sky.hide_sky()
+		elif bg_mode == main.ARTEMIS_LAYERS_MODE and main.night_sky:
+			# With the screen drawn in the 3D scene, layers would cover it: drawn the normal way.
+			# The same where SteamVR has no curved layers (before 2.19).
+			main._log("[SKY] layers: %s, so Artemis is drawn the normal way" % ["SteamVR doesn't offer curved layers" if not curved_layers_offered() else "the screen is drawn in the 3D scene"])
+			main.night_sky.set_see_through(-1.0)
+			main.night_sky.show_sky(NightSky.READY_ARTEMIS_SCHLUTER)
 	main._sync_comp_background()
 
 func _hide_all_backgrounds():
@@ -1502,10 +1791,17 @@ func _hide_all_backgrounds():
 		if bg:
 			bg.visible = false
 			bg.emitting = false
+	if main.get("night_sky"):
+		main.night_sky.hide_sky()
+	if main.get("sky_layers"):
+		main.sky_layers.hide_layers()
 
 func cycle_cursor_mode():
+	main.settings.frame_cursor_by_host = false
+	var old_mode: int = main.settings.cursor_mode
 	main.settings.cursor_mode = (main.settings.cursor_mode + 1) % main.cursor_labels.size()
 	_save_setting(main._ui_cursor_btn, main.cursor_labels[main.settings.cursor_mode])
+	cursor_type_changed(old_mode)
 
 func cycle_steady():
 	var order: Array[int] = main.POINTER_STEADY_ORDER
@@ -1586,6 +1882,11 @@ func cycle_sharpen_mode():
 	apply_filter()
 
 func get_sharpen_choices() -> Array:
+	# SteamVR offers no compositor sharpening, so on the Frame "Runtime" and
+	# "Runtime Quality" would only be Nightfall's own sharpening at about 10% and
+	# 20% again. Only 0% to 50% are offered there.
+	if main.get("device_is_steam_frame") == true:
+		return range(main.SHARPEN_RUNTIME_NORMAL)
 	return SettingsPlatformPolicy.sharpen_choices(
 		OS.get_name(),
 		main.SHARPEN_RUNTIME_NORMAL,
@@ -1617,6 +1918,60 @@ func cycle_gamma():
 	main.settings.gamma_pct = PICTURE_GAMMA_VALUES[(maxi(idx, 0) + 1) % PICTURE_GAMMA_VALUES.size()]
 	_save_setting(main._ui_gamma_btn, "%d%%" % main.settings.gamma_pct)
 	apply_filter()
+
+# Steam Frame: Brightness, Contrast, Gamma and Sharpen are sliders, like
+# the menu's other adjustments. Each has 20 steps (Sharpen: its five), with a
+# mark at the neutral value. Other devices keep the buttons above.
+static func brightness_from_slider(value: int) -> int:
+	return -20 + roundi(clampi(value, 0, 100) * 0.4 / 2.0) * 2  # -20..20 in 2s
+
+static func brightness_to_slider(pct: int) -> int:
+	return clampi(roundi((pct + 20) * 2.5), 0, 100)
+
+static func scale_from_slider(value: int) -> int:
+	return 50 + roundi(clampi(value, 0, 100) / 5.0) * 5  # 50..150 in 5s
+
+static func scale_to_slider(pct: int) -> int:
+	return clampi(pct - 50, 0, 100)
+
+const SHARPEN_SLIDER_STEPS := 5
+
+func set_brightness(value: int, commit: bool) -> void:
+	main.settings.brightness_pct = brightness_from_slider(value)
+	refresh_picture_sliders()
+	apply_filter()
+	if commit:
+		main.state_manager.save_state()
+
+func set_contrast(value: int, commit: bool) -> void:
+	main.settings.contrast_pct = scale_from_slider(value)
+	refresh_picture_sliders()
+	apply_filter()
+	if commit:
+		main.state_manager.save_state()
+
+func set_gamma(value: int, commit: bool) -> void:
+	main.settings.gamma_pct = scale_from_slider(value)
+	refresh_picture_sliders()
+	apply_filter()
+	if commit:
+		main.state_manager.save_state()
+
+func set_sharpen(value: int, commit: bool) -> void:
+	var choices := get_sharpen_choices()
+	var mode := clampi(roundi(value * SHARPEN_SLIDER_STEPS / 100.0), 0, SHARPEN_SLIDER_STEPS)
+	main.settings.sharpen_mode = mode if choices.has(mode) else 0
+	refresh_picture_sliders()
+	apply_filter()
+	if commit:
+		main.state_manager.save_state()
+
+func refresh_picture_sliders() -> void:
+	var ui = main.ui_controller
+	ui.set_slider_value(main._ui_brightness_btn, brightness_to_slider(main.settings.brightness_pct), "%+d%%" % main.settings.brightness_pct)
+	ui.set_slider_value(main._ui_contrast_btn, scale_to_slider(main.settings.contrast_pct), "%d%%" % main.settings.contrast_pct)
+	ui.set_slider_value(main._ui_gamma_btn, scale_to_slider(main.settings.gamma_pct), "%d%%" % main.settings.gamma_pct)
+	ui.set_slider_value(main._ui_sharpen_btn, roundi(main.settings.sharpen_mode * 100.0 / SHARPEN_SLIDER_STEPS), get_sharpen_label(main.settings.sharpen_mode))
 
 func cycle_ambient_mode():
 	main.settings.ambient_mode = (main.settings.ambient_mode + 1) % main.ambient_mode_labels.size()
@@ -1690,7 +2045,7 @@ func forget_meteor_keys():
 	main._log("[METEOR] Forgot the remembered Meteor keys")
 	main.ui_controller.show_temporary_status("Meteor keys forgotten", 2.0)
 
-# The headset microphone to Nightfall Meteor (MeteorMicrophone). Turning it on
+# The headset microphone to Nightfall Frame Meteor (MeteorMicrophone). Turning it on
 # asks for the microphone permission the first time.
 func toggle_microphone():
 	if main.settings.microphone_enabled:
@@ -2063,8 +2418,8 @@ func effective_stream_fps() -> int:
 
 ## Steam Frame: the rate Nightfall keeps to while a camera add-on shows the
 ## room (see FramePassthroughCamera). At 90 Hz a frame has 11.1 ms, and
-## Nightfall's frame with the cameras on takes 9.5 at 1080p and 9.7 to 12.7 at
-## 1440p; at 144 Hz it has 6.9 (7a log). The user's own FPS choice stays as it
+## Nightfall's frame with the cameras on takes about 9.5 ms at 1080p and up to
+## 12.7 at 1440p; at 144 Hz it has 6.9. The user's own FPS choice stays as it
 ## is and comes back when the limit lets go.
 const CAMERA_LIMIT_FPS := 90
 ## Advanced Settings > Camera FPS Limit. Auto: while the add-on's camera is
@@ -2094,11 +2449,66 @@ var addon_cameras := PackedStringArray()
 var addon_in_use := false
 var _addon_idle_since_ms := -1
 
+## SteamVR's own room view (double-tap of the Steam button) is on, as the
+## room-view helper (overlay/nightfall-overlay --room-view) writes it in
+## logs/room-view. It counts as passthrough for the camera limit, and our
+## controller models hide while it is on (SteamVR draws its own then).
+var room_view_on := false
+
+## Read 10 times a second on the Steam Frame (main._process_stats).
+func poll_room_view() -> void:
+	var rv := _read_room_view()
+	if rv == room_view_on:
+		return
+	var fps_before := effective_stream_fps()
+	room_view_on = rv
+	main._log("[CAMERA] SteamVR room view %s" % ("on" if rv else "off"))
+	if not addon_cameras.is_empty():
+		_follow_camera_limit(fps_before, true)
+	main.update_frame_controller_models()
+
+## Background "SteamVR" with the screen drawn in the 3D scene (3D Scene, or
+## before the layers are up): SteamVR's surroundings would cover the screen, so
+## it is Black.
+func steamvr_view_held(mode: int) -> bool:
+	return mode == main.STEAMVR_MODE and _screen_drawn_in_scene()
+
+var _steamvr_view_ms := 0
+var _steamvr_view_was_held := false
+
+## Beside poll_room_view(): SteamVR's surroundings asked for or not, and
+## Nightfall's controllers hidden while they are up.
+func poll_steamvr_view() -> void:
+	var mode: int = main.settings.background_mode
+	if main.steamvr_view == null:
+		if mode != main.STEAMVR_MODE:
+			return
+		main.steamvr_view = FrameSteamVRView.new(app_folder(), main._log)
+		_steamvr_view_ms = Time.get_ticks_msec()
+	var now := Time.get_ticks_msec()
+	var held := steamvr_view_held(mode)
+	var other: bool = pcvr_timing.active or ("pcvr_handover" in main and main.pcvr_handover.owns_workspace())
+	var want: bool = main.is_xr_active and FrameSteamVRView.can_show(mode == main.STEAMVR_MODE,
+		main.settings.passthrough_enabled, room_view_on, held, other)
+	if main.steamvr_view.tick((now - _steamvr_view_ms) / 1000.0, want):
+		main.update_frame_controller_models()
+	_steamvr_view_ms = now
+	if main.steamvr_view.gave_up and main.comp and main.comp.has_method("show_notice"):
+		main.comp.show_notice("SteamVR's background didn't come up, so this one shows as black.", 5.0)
+	if held != _steamvr_view_was_held:
+		_steamvr_view_was_held = held
+		if main.ui_controller and main._ui_bg_btn:
+			main.ui_controller.update_option_btn(main._ui_bg_btn, background_label())
+
+func _read_room_view() -> bool:
+	var f := FileAccess.open(app_folder().path_join("logs/room-view"), FileAccess.READ)
+	return f != null and f.get_as_text().strip_edges() == "on"
+
 func camera_limit_active() -> bool:
 	# addon_cameras is only ever filled on the Steam Frame.
-	if addon_cameras.is_empty() or not main.settings.passthrough_enabled or pcvr_timing.active:
+	if addon_cameras.is_empty() or not (main.settings.passthrough_enabled or room_view_on) or pcvr_timing.active:
 		return false
-	match main.settings.frame_camera_limit:
+	match main.settings.camera_limit():
 		CAMERA_LIMIT_ON: return true
 		CAMERA_LIMIT_AUTO: return addon_in_use
 	return false
@@ -2124,7 +2534,7 @@ func refresh_addon_cameras() -> void:
 	main._log("[CAMERA] camera add-on: %s%s" % ["none" if found.is_empty() else ", ".join(found),
 		"" if found.is_empty() else (", showing the room" if addon_in_use else ", not running")])
 	if main._ui_camera_limit_btn:
-		main._ui_camera_limit_btn.visible = not found.is_empty()
+		main._ui_camera_limit_btn.visible = not found.is_empty() and main.settings.frame_safeguards_shown
 	_follow_camera_limit(before, true)
 
 ## Whether the add-on's camera or the headset's own is running, looked at
@@ -2155,11 +2565,11 @@ func cycle_camera_limit():
 
 ## Why the camera limit is not holding the rate down, for the notice.
 func _camera_limit_released_by() -> String:
-	if not main.settings.passthrough_enabled:
+	if not (main.settings.passthrough_enabled or room_view_on):
 		return "Passthrough off"
 	if addon_cameras.is_empty():
 		return "Camera add-on removed"
-	if main.settings.frame_camera_limit == CAMERA_LIMIT_OFF:
+	if main.settings.camera_limit() == CAMERA_LIMIT_OFF:
 		return "Camera FPS Limit off"
 	return "Native passthrough detected"
 
@@ -2177,7 +2587,7 @@ func _follow_camera_limit(fps_before: int, by_itself: bool = false) -> void:
 	main._log("[CAMERA] rate %d -> %d fps%s (FPS is set to %d; passthrough %s, limit %s, add-on %s%s)" % [fps_before, now,
 		" in %.0fs" % CAMERA_WARNING_SECONDS if by_itself and main.is_streaming and now != applied_stream_fps else "",
 		main.settings.host.stream_fps, "on" if main.settings.passthrough_enabled else "off",
-		CAMERA_LIMIT_LABELS[main.settings.frame_camera_limit].to_lower(),
+		CAMERA_LIMIT_LABELS[main.settings.camera_limit()].to_lower(),
 		"none" if addon_cameras.is_empty() else ", ".join(addon_cameras),
 		"" if addon_cameras.is_empty() else (" showing the room" if addon_in_use else " not running")])
 	if not main.is_streaming:
@@ -2189,17 +2599,17 @@ func _follow_camera_limit(fps_before: int, by_itself: bool = false) -> void:
 		_camera_restart_seq += 1
 		main._log("[CAMERA] change called off: the stream is already at %d fps" % now)
 		if main.comp and main.comp.has_method("show_notice"):
-			main.comp.show_notice("Camera switch canceled: staying at %d fps." % now, 4.0)
+			main.comp.show_notice(Localization.t("Camera switch canceled: staying at %d fps.") % now, 4.0)
 		return
 	var wait := CAMERA_WARNING_SECONDS if by_itself else 0.0
 	if main.comp and main.comp.has_method("show_notice"):
-		var when := " in %d seconds" % int(wait) if by_itself else ""
+		var when := Localization.t(" in %d seconds") % int(wait) if by_itself else ""
 		if camera_limit_active():
 			_camera_limit_told = true
-			main.comp.show_notice("%s: %d fps%s.\nAdvanced Settings > Camera FPS Limit changes this." % [
-				"Color camera detected" if by_itself else "Color camera passthrough", now, when], wait + 4.0)
+			main.comp.show_notice(Localization.t("%s: %d fps%s.\nAdvanced Settings > Camera FPS Limit changes this.") % [
+				Localization.t("Color camera detected" if by_itself else "Color camera passthrough"), now, when], wait + 4.0)
 		else:
-			main.comp.show_notice("%s: back to %d fps%s." % [_camera_limit_released_by(), now, when], wait + 3.0)
+			main.comp.show_notice(Localization.t("%s: back to %d fps%s.") % [Localization.t(_camera_limit_released_by()), now, when], wait + 3.0)
 	_restart_for_camera_limit(now, wait)
 
 ## Restarts the stream at `fps` after `wait` seconds, unless the limit has
@@ -2220,8 +2630,7 @@ func _restart_for_camera_limit(fps: int, wait: float) -> void:
 	elif _restart_pending and _restart_seq == _camera_restart_at:
 		# Cycled on to a choice that leaves the rate where the stream already
 		# is (Auto, On, Off in a row): the restart the earlier press asked for
-		# is called off (7l: such a pair of presses restarted a stream at the
-		# rate it already had). Only if no other setting has asked since.
+		# is called off. Only if no other setting has asked since.
 		cancel_stream_restart()
 		main._log("[CAMERA] restart called off: the stream is already at %d fps" % fps)
 
@@ -2236,7 +2645,7 @@ func tell_camera_limit(only_once: bool = false) -> void:
 		return
 	_camera_limit_told = true
 	if main.comp and main.comp.has_method("show_notice"):
-		main.comp.show_notice("Color camera passthrough: %d fps.\nAdvanced Settings > Camera FPS Limit changes this." % CAMERA_LIMIT_FPS, 6.0)
+		main.comp.show_notice(Localization.t("%s: %d fps%s.\nAdvanced Settings > Camera FPS Limit changes this.") % [Localization.t("Color camera passthrough"), CAMERA_LIMIT_FPS, ""], 6.0)
 
 func pcvr_timing_active() -> bool:
 	return pcvr_timing.active
@@ -2371,6 +2780,9 @@ func apply_display_refresh_rate(ask_steamvr: bool = true) -> bool:
 			main._log("[REFRESH] Runtime reported %.0fHz after requesting %.0fHz" % [applied_hz, best])
 		best = applied_hz
 	main.display_refresh_rate = best
+	# The sky's picture size depends on the rate (half above 90 Hz).
+	update_sky_eye_scale()
+	display_rate_changed()
 	# 2026-08-29: capping render fps to the stream's own fps again (was
 	# uncapped since 8ffa8fe, 2026-05-05, "remove 60fps cap causing Quest ASW
 	# reprojection blur") - testing whether that ASW blur was a symptom of
@@ -2405,6 +2817,9 @@ func _frame_request_rate(interface: XRInterface, want_hz: int) -> void:
 			return
 	main._log("[REFRESH] asked SteamVR for %d Hz; the display still reports %.0f Hz after %.0fs" % [
 		want_hz, interface.get_display_refresh_rate(), FrameDisplayRate.WAIT_SEC])
+	# Seen after the dashboard icon's helper gave SteamVR Nightfall's
+	# entry again while it ran (switching the icon on in Nightfall's own
+	# settings); the helper now leaves that entry alone while Nightfall runs.
 
 func _reported_refresh_fallback(available: Array, target_hz: float) -> float:
 	var best := 0.0
@@ -2425,7 +2840,8 @@ func cycle_fps():
 	if pcvr_timing.active: return
 	main.settings.host.stream_fps = next_fps_rate(main.settings.host.stream_fps,
 		main.settings.high_refresh_rates and not main.device_is_steam_frame,
-		FRAME_MAX_STREAM_FPS if main.device_is_steam_frame else 0)
+		FRAME_MAX_STREAM_FPS if main.device_is_steam_frame else 0,
+		FRAME_MIN_STREAM_FPS if main.device_is_steam_frame else 0)
 	_save_setting(main._ui_fps_btn, fps_label())
 	if main.is_streaming:
 		_schedule_stream_restart()
@@ -2440,12 +2856,14 @@ const HIGH_REFRESH_MIN := 200
 # are Quest 3 display rates; streamed to the Frame they only cost bitrate and
 # PC work for frames that are never shown.
 const FRAME_MAX_STREAM_FPS := 144
+# Its lowest is 72 Hz (SteamVR offers nothing below), so 30 and 60 aren't offered.
+const FRAME_MIN_STREAM_FPS := 72
 
 ## The rate after `current` in the list. `max_rate` above 0 leaves out the
 ## rates beyond it.
-static func next_fps_rate(current: int, high_refresh_rates: bool, max_rate: int = 0) -> int:
+static func next_fps_rate(current: int, high_refresh_rates: bool, max_rate: int = 0, min_rate: int = 0) -> int:
 	var rates := STREAM_FPS_RATES.filter(func(rate):
-		return (high_refresh_rates or rate < HIGH_REFRESH_MIN) and (max_rate <= 0 or rate <= max_rate))
+		return (high_refresh_rates or rate < HIGH_REFRESH_MIN) and (max_rate <= 0 or rate <= max_rate) and rate >= min_rate)
 	var idx := rates.find(current)
 	if idx < 0:
 		# A hidden rate, or one no longer offered: continue from the next lower one.
@@ -2468,6 +2886,15 @@ func _schedule_display_refresh():
 	if _display_refresh_seq == my_seq and not main.is_streaming:
 		apply_display_refresh_rate()
 
+## The Background after `mode`: on the Frame in FRAME_BACKGROUND_ORDER.
+static func next_background(mode: int, count: int, frame: bool) -> int:
+	var order: Array = load("res://main.gd").FRAME_BACKGROUND_ORDER
+	# The order lists fewer backgrounds than there are numbers (the
+	# skies held back keep theirs); from one of those, to the start.
+	if frame:
+		return order[(order.find(mode) + 1) % order.size()]
+	return (mode + 1) % count
+
 ## Steam Frame: PT Fade as a slider, 0-100% in 5% steps.
 func set_passthrough_fade(value: int, commit: bool) -> void:
 	main.settings.passthrough_fade_pct = clampi(int(round(value / 5.0)) * 5, 0, 100)
@@ -2479,6 +2906,7 @@ func set_passthrough_fade(value: int, commit: bool) -> void:
 			apply_passthrough(true)
 		else:
 			main.passthrough_fade.apply(true, main.settings.passthrough_fade_pct)
+			update_sky_in_passthrough()
 	if commit:
 		main.state_manager.save_state()
 
@@ -2503,6 +2931,7 @@ func toggle_high_refresh_rates():
 	_save_setting(main._ui_high_refresh_btn, "On" if main.settings.high_refresh_rates else "Off")
 
 func cycle_resolution():
+	main.settings.host.resolution_start = false
 	if main.settings.host.is_polaris_host:
 		var opts = main.compute_resolution_options()
 		# opts[0] is always the current max (see compute_resolution_options()) - find by
@@ -2533,6 +2962,7 @@ func _resolution_btn_label() -> String:
 	if not main.settings.host.is_polaris_host:
 		return main.resolution_labels[main.settings.host.resolution_idx]
 	var opts = main.compute_resolution_options()
+	var res = main.compute_requested_resolution()
 	# Show the actual resulting pixel dimensions, not just an abstract
 	# percentage - a bare "%" doesn't tell you what you're really getting once
 	# any of compute_requested_resolution()'s caps are in play (which is
@@ -2541,7 +2971,6 @@ func _resolution_btn_label() -> String:
 	# option button uses (2026-08-18: this used to get its own wider button
 	# + smaller font instead of fitting the shared size, which looked
 	# inconsistent next to the rest of the row).
-	var res = main.compute_requested_resolution()
 	var dims = "%dx%d" % [res.x, res.y]
 	if main.settings.host.resolution_scale_pct >= opts[0]:
 		return "MAX %s" % dims
@@ -2617,8 +3046,8 @@ func cancel_stream_restart() -> void:
 
 ## A stream setting was changed while a restart was already under way: the
 ## stream coming up was started with the old value, so one more restart is
-## owed once it is up. Before 6o the change was dropped (the button said
-## Bitrate 120 while the stream ran at 60 until something else restarted it).
+## owed once it is up. Otherwise the change would be dropped (the button
+## saying Bitrate 120 while the stream runs at 60).
 var _restart_again := false
 var _restart_again_ends_host_session := false
 
@@ -2680,9 +3109,292 @@ func _schedule_stream_restart(debounce_seconds: float = 0.8, reconnect_delay: fl
 	# viewports or creating decoder/native-renderer resources.
 	await main.stream_manager.start_stream(main.current_host_id, main._selected_app_id)
 
-func hide_pc_cursor():
-	if main.xr_interaction:
-		main.xr_interaction.park_host_cursor()
+## Steam Frame: Control > Hide PC Cursor (and its button action).
+## The choice is saved, for those who point with Nightfall's own cursor
+## and never want the PC's. A stream starts with it in force, except with
+## Cursor Type: PC Cursor, where someone moving a controller to find the
+## cursor would find nothing: then it starts Off. It can still be turned on
+## during such a stream (watching a video, a game that doesn't hide it).
+func toggle_hide_pc_cursor():
+	if not main.is_streaming:
+		main.comp.show_notice(Localization.t("%s works while a stream is running.") % Localization.t("Hide PC Cursor"), 4.0)
+		return
+	var hide := not pc_cursor_hidden_now()
+	# Held on the button, the press is taken back on Nightfall's side
+	# only, so the PC's cursor ends up flipped and the setting as it was: the
+	# way back when the two disagree (also Advanced > Fix PC Cursor Hide).
+	if main._ui_hide_cursor_btn and main._ui_hide_cursor_btn.is_pressed():
+		_hold_to_fix_cursor(not hide, _cursor_hidden_by)
+	if main.settings.cursor_mode == PC_CURSOR_MODE:
+		_hidden_with_pc_cursor = hide # this stream only, never saved
+		_refresh_hide_cursor_btn()
+	else:
+		main.settings.frame_hide_pc_cursor = hide
+		main.settings.frame_cursor_by_host = false
+		_save_setting(main._ui_hide_cursor_btn, "On" if hide else "Off")
+	set_pc_cursor_hidden(hide)
+
+## Two choices are kept. With Cursor Type Circle or Pointer, the saved
+## Hide PC Cursor (frame_hide_pc_cursor). With Cursor Type PC Cursor, one for
+## this stream only, which starts Off at every stream and every switch to PC
+## Cursor (someone who has just chosen PC Cursor and finds no cursor would be
+## lost). Switching back to Circle or Pointer puts their saved choice back.
+const PC_CURSOR_MODE := AppSettings.CURSOR_MODE_HIDDEN # "PC Cursor" on the Frame
+var _hidden_with_pc_cursor := false
+
+static func hidden_for(cursor_mode: int, saved: bool, pc_cursor_choice: bool) -> bool:
+	return pc_cursor_choice if cursor_mode == PC_CURSOR_MODE else saved
+
+func pc_cursor_hidden_now() -> bool:
+	return hidden_for(main.settings.cursor_mode, main.settings.frame_hide_pc_cursor, _hidden_with_pc_cursor)
+
+func _refresh_hide_cursor_btn() -> void:
+	if main._ui_hide_cursor_btn:
+		main.ui_controller.update_option_btn(main._ui_hide_cursor_btn, "On" if pc_cursor_hidden_now() else "Off")
+
+## Cursor Type has changed (Steam Frame).
+func cursor_type_changed(old_mode: int) -> void:
+	if not main.device_is_steam_frame:
+		return
+	var was := hidden_for(old_mode, main.settings.frame_hide_pc_cursor, _hidden_with_pc_cursor)
+	_hidden_with_pc_cursor = false
+	var now := pc_cursor_hidden_now()
+	_refresh_hide_cursor_btn()
+	if main.is_streaming and was != now:
+		set_pc_cursor_hidden(now)
+
+## Asks the host to leave the PC's cursor out of the stream, or to draw it
+## again. It stays as asked until asked otherwise; moving the cursor doesn't
+## bring it back (read in tB0nE's Vibepollo: one switch, `display_cursor`,
+## which Sunshine's capture reads).
+##
+## Two ways to flip it. Newer builds of Meteor's host (Meteor-Vibepollo
+## 0.1.0-preview.6 and later) take a request with the state in it, POST
+## /polaris/v1/session/cursor. Every host of Sunshine's family, Meteor 0.9.0's
+## own (preview.5) included, flips it on Sunshine's shortcut Ctrl+Alt+Shift+N,
+## whose state can't be read. Meteor 0.9.0's host doesn't know the request, so:
+## the request where the host takes it, the shortcut otherwise.
+const CURSOR_SHORTCUT: Array[int] = [KEY_CTRL, KEY_ALT, KEY_SHIFT, KEY_N]
+var _cursor_hidden_by := "" # "", "request" or "shortcut"
+var _cursor_hidden_host := -1
+var _cursor_hidden_at := 0 # Unix time
+## Twelve hours: a session that ended without showing the cursor again
+## (closed by SteamVR, a crash, a flat battery) followed by a later one would
+## otherwise leave Nightfall pressing the wrong way. A PC restarted in between draws its cursor again, and Fix
+## PC Cursor is the way back then.
+const CURSOR_RESTORE_SECONDS := 12 * 3600
+## What the shortcut left hidden is written down, so that it is still
+## known after Nightfall crashes or the headset's battery runs out.
+const CURSOR_NOTE_PATH := "user://pc_cursor_hidden.json"
+## Hosts that didn't answer the request. Waiting for an answer can take long
+## enough that, at a disconnect, the shortcut pressed after it finds the
+## stream already gone and the cursor stays hidden, so such a host gets the
+## shortcut at once.
+var _request_unanswered := {}
+
+## The PC's cursor is shown for now although it is to be hidden: the PC's own
+## mouse moves (PcMouseWatch).
+var _shown_for_mouse := false
+
+## Hidden by choice, on a host that was told so plainly.
+func pc_cursor_hidden_plainly() -> bool:
+	return pc_cursor_hidden_now() and _cursor_hidden_by == "request"
+
+## Whether the PC's own mouse has the cursor just now (PcMouseWatch).
+func pc_mouse_in_use() -> bool:
+	return _shown_for_mouse
+
+func pc_mouse_moves(moving: bool) -> void:
+	if moving == _shown_for_mouse or not main.is_streaming or main.stream_backend == null:
+		return
+	if not pc_cursor_hidden_plainly():
+		_shown_for_mouse = false # chosen Off meanwhile, nothing to put back
+		return
+	_shown_for_mouse = moving
+	main.stream_backend.set_cursor_visible(main.current_host_id, moving, func(response: Dictionary):
+		if response.get("status", "") != "success":
+			_shown_for_mouse = not moving # tried again at Meteor's next answer
+		else:
+			main._log("[CURSOR] the PC's own mouse %s: its cursor %s" % (["moves", "shown"] if moving else ["is still", "hidden again"])))
+
+func set_pc_cursor_hidden(hide: bool) -> void:
+	_shown_for_mouse = false
+	if not main.device_is_steam_frame or not main.is_streaming or main.stream_backend == null:
+		return
+	var host: int = main.current_host_id
+	if main.settings.host.is_polaris_host and not _request_unanswered.has(host):
+		main.stream_backend.set_cursor_visible(host, not hide, func(response: Dictionary):
+			if response.get("status", "") == "success":
+				_cursor_hidden_by = "request" if hide else ""
+				main._log("[CURSOR] Meteor's host %s the PC cursor" % ("hid" if hide else "showed"))
+			else:
+				_request_unanswered[host] = true
+				if main.is_streaming:
+					_press_cursor_shortcut(hide))
+	else:
+		_press_cursor_shortcut(hide)
+
+const CURSOR_FIX_HOLD_S := 0.9
+var _cursor_fix_gen := 0
+
+func _hold_to_fix_cursor(was_hidden: bool, was_by: String) -> void:
+	_cursor_fix_gen += 1
+	var gen := _cursor_fix_gen
+	await main.get_tree().create_timer(CURSOR_FIX_HOLD_S).timeout
+	var btn: Button = main._ui_hide_cursor_btn
+	if gen != _cursor_fix_gen or btn == null or not btn.is_pressed():
+		return # an ordinary press
+	if main.settings.cursor_mode == PC_CURSOR_MODE:
+		_hidden_with_pc_cursor = was_hidden
+		_refresh_hide_cursor_btn()
+	else:
+		main.settings.frame_hide_pc_cursor = was_hidden
+		_save_setting(main._ui_hide_cursor_btn, "On" if was_hidden else "Off")
+	if _cursor_hidden_by == "request" or was_by == "request":
+		# A host that takes the request is told plainly, nothing to undo.
+		set_pc_cursor_hidden(was_hidden)
+	else:
+		_cursor_hidden_by = was_by
+		write_cursor_note(CURSOR_NOTE_PATH, was_by == "shortcut", main.current_host_id, int(Time.get_unix_time_from_system()))
+	main.buzz(main.xr_interaction._active_hand, 0.4, 0.04)
+	main._log("[CURSOR] Hide PC Cursor held: the PC's cursor flipped, the setting kept (%s)" % ("On" if was_hidden else "Off"))
+	if main.comp:
+		main.comp.show_notice(Localization.t(CURSOR_FIXED_NOTICE), 4.0)
+
+const CURSOR_FIXED_NOTICE := "The PC's cursor should now match Hide PC Cursor. If not, hold the button again."
+
+## Advanced Settings > Fix PC Cursor. The host's switch can end up the
+## other way round from Hide PC Cursor (a press that never arrived), and
+## then it stays so. One press of the shortcut flips the host's switch alone,
+## which puts the two back in step; what Nightfall believes is unchanged.
+func fix_pc_cursor() -> void:
+	if not main.is_streaming or main.stream_backend == null:
+		if main.comp:
+			main.comp.show_notice(Localization.t("%s works while a stream is running.") % Localization.t("Fix PC Cursor"), 4.0)
+		return
+	if main.settings.host.is_polaris_host and not _request_unanswered.has(main.current_host_id):
+		set_pc_cursor_hidden(pc_cursor_hidden_now()) # a host that is told plainly
+	else:
+		_send_cursor_shortcut()
+	main._log("[CURSOR] Fix PC Cursor Hide: the PC's cursor put back in step")
+	if main.comp:
+		main.comp.show_notice(Localization.t("The PC's cursor should now match Hide PC Cursor. If not, press Fix PC Cursor Hide again."), 4.0)
+
+func _send_cursor_shortcut() -> void:
+	var mods := 0
+	for k in CURSOR_SHORTCUT:
+		main.stream_backend.send_keyboard_event(k, 3, mods)
+		mods |= ButtonBindings.MOD_BITS.get(k, 0)
+	for idx in range(CURSOR_SHORTCUT.size() - 1, -1, -1):
+		var k: int = CURSOR_SHORTCUT[idx]
+		mods &= ~ButtonBindings.MOD_BITS.get(k, 0)
+		main.stream_backend.send_keyboard_event(k, 4, mods)
+
+func _press_cursor_shortcut(hide: bool) -> void:
+	# Only flip what this headset flipped: the host's own state can't be read.
+	if hide == (_cursor_hidden_by == "shortcut"):
+		return
+	_send_cursor_shortcut()
+	_cursor_hidden_by = "shortcut" if hide else ""
+	_cursor_hidden_host = main.current_host_id
+	_cursor_hidden_at = int(Time.get_unix_time_from_system())
+	write_cursor_note(CURSOR_NOTE_PATH, hide, _cursor_hidden_host, _cursor_hidden_at)
+	main._log("[CURSOR] pressed the host's cursor shortcut (Ctrl+Alt+Shift+N) to %s it" % ("hide" if hide else "show"))
+
+static func write_cursor_note(path: String, hidden: bool, host_id: int, at: int) -> void:
+	if not hidden:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		return
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"host": host_id, "at": at}))
+
+## Whether the shortcut left `host_id`'s cursor hidden lately, by the note.
+static func cursor_note_says_hidden(path: String, host_id: int, now: int) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (data is Dictionary):
+		return false
+	return int(data.get("host", -1)) == host_id and now - int(data.get("at", 0)) < CURSOR_RESTORE_SECONDS
+
+## Before Nightfall leaves a stream: the cursor back, if this headset hid it.
+## The saved choice stays as it is, for the next stream. Done at once: the
+## shortcut has to reach the host before the stream closes.
+## True when keys were sent, which the caller gives a moment to arrive.
+func restore_pc_cursor() -> bool:
+	if _cursor_hidden_by == "shortcut" and main.is_streaming and main.stream_backend:
+		_press_cursor_shortcut(false)
+		return true
+	elif _cursor_hidden_by == "request" and main.stream_backend:
+		main.stream_backend.set_cursor_visible(main.current_host_id, true, func(_r: Dictionary): pass)
+		_cursor_hidden_by = ""
+	return false
+
+## A new install, no cursor setting chosen yet: the ones that go with this PC's
+## host (FrameDefaults.apply_cursor).
+func _cursor_for_this_host() -> void:
+	if not main.device_is_steam_frame or not main.settings.frame_cursor_by_host:
+		return
+	var own_meteor: bool = main.stream_manager.meteor_tells_cursor_shape()
+	FrameDefaults.apply_cursor(main.settings, own_meteor, main.stream_manager.meteor_tells_mouse())
+	_save_setting(main._ui_cursor_btn, main.cursor_labels[main.settings.cursor_mode])
+	_save_setting(main._ui_cursor_follow_btn, cursor_follow_label())
+	main._log("[CURSOR] not chosen yet: %s, %s, as this PC's host %s" % [main.cursor_labels[main.settings.cursor_mode],
+		cursor_follow_label(), "says the cursor's shape" if own_meteor else "doesn't say the cursor's shape"])
+
+## A stream has started. The PC's cursor is put the way the choice for the
+## current Cursor Type says: with PC Cursor, always shown at the start.
+func pc_cursor_stream_started() -> void:
+	_shown_for_mouse = false
+	_cursor_for_this_host()
+	_hidden_with_pc_cursor = false
+	var want_hidden := pc_cursor_hidden_now()
+	# A stream that dropped while the shortcut had the cursor hidden (or a
+	# crash, or a flat battery): the host kept it hidden, and nothing on the
+	# PC knows (Sunshine and Apollo run without Meteor). The note says so for
+	# CURSOR_RESTORE_SECONDS; past that the PC may have restarted (the host
+	# then draws it again), and a press would do the opposite of what's meant.
+	var hidden_then := cursor_note_says_hidden(CURSOR_NOTE_PATH, main.current_host_id, int(Time.get_unix_time_from_system()))
+	_cursor_hidden_by = "shortcut" if hidden_then else ""
+	_cursor_hidden_host = main.current_host_id
+	if not hidden_then:
+		write_cursor_note(CURSOR_NOTE_PATH, false, -1, 0)
+	_refresh_hide_cursor_btn()
+	if not main.device_is_steam_frame or main.stream_backend == null:
+		return
+	if main.settings.host.is_polaris_host and not _request_unanswered.has(main.current_host_id):
+		var host: int = main.current_host_id
+		main.stream_backend.set_cursor_visible(host, not want_hidden, func(response: Dictionary):
+			if response.get("status", "") == "success":
+				_cursor_hidden_by = "request" if want_hidden else ""
+			else:
+				_request_unanswered[host] = true
+				if main.is_streaming and want_hidden != (_cursor_hidden_by == "shortcut"):
+					_press_cursor_shortcut(want_hidden))
+	elif want_hidden != hidden_then:
+		_press_cursor_shortcut(want_hidden)
+	if want_hidden:
+		main._log("[CURSOR] Hide PC Cursor is on: the PC's cursor is left out of this stream")
+
+## Steam Frame: Advanced > Cursor Size (50% to 250%, 20 steps).
+static func cursor_size_from_slider(value: int) -> int:
+	return 50 + roundi(clampi(value, 0, 100) / 5.0) * 10
+
+static func cursor_size_to_slider(pct: int) -> int:
+	return clampi(roundi((pct - 50) / 10.0) * 5, 0, 100)
+
+func set_cursor_size(value: int, commit: bool) -> void:
+	main.settings.frame_cursor_size_pct = cursor_size_from_slider(value)
+	refresh_cursor_size_btn()
+	if commit:
+		main.state_manager.save_state()
+
+func refresh_cursor_size_btn() -> void:
+	if main.composition_pointers:
+		main.composition_pointers.size_scale = main.settings.frame_cursor_size_pct / 100.0
+	main.ui_controller.set_slider_value(main._ui_cursor_size_btn, cursor_size_to_slider(main.settings.frame_cursor_size_pct), "%d%%" % main.settings.frame_cursor_size_pct)
 
 func set_glow_strength(value: int, commit: bool):
 	main.settings.ambient_strength = clampi(value, 0, 100)
@@ -2732,7 +3444,44 @@ func set_head_lock(mode: int):
 func show_voice_commands():
 	main.ui_controller.on_voice_commands_pressed()
 
+## With no speech model installed (Y then opens Windows Dictation),
+## Speech Model reads None, and the options that only matter to Nightfall's
+## own voice typing are dimmed and say why when pressed.
+# speech-models.sh named (the downloaded installer may be gone; the
+# app folder keeps its own copy, which speech-models.sh runs).
+const NO_SPEECH_MODEL := "No speech model is installed, so the Y button uses Windows Dictation. To download one, run speech-models.sh in Games > NightfallFrame."
+
+static func speech_model_installed() -> bool:
+	return VoiceTyping.size_installed(0) or VoiceTyping.size_installed(1)
+
+func needs_speech_model() -> bool:
+	if not main.device_is_steam_frame or speech_model_installed():
+		return false
+	if main.comp:
+		main.comp.show_notice(Localization.t(NO_SPEECH_MODEL), 5.0)
+	return true
+
+## The size that listens: the saved one, or the other when only that is installed.
+static func speech_model_label(size: int, base_installed: bool, small_installed: bool) -> String:
+	if not base_installed and not small_installed:
+		return "None"
+	return VoiceTyping.MODEL_LABELS[size if [base_installed, small_installed][size] else 1 - size]
+
+func refresh_speech_model_rows() -> void:
+	if not main.device_is_steam_frame:
+		return
+	var installed := speech_model_installed()
+	if main._ui_voice_model_btn:
+		main.ui_controller.update_option_btn(main._ui_voice_model_btn, speech_model_label(main.settings.voice_model, VoiceTyping.size_installed(0), VoiceTyping.size_installed(1)))
+	if main._ui_mic_key_btn:
+		main.ui_controller.update_option_btn(main._ui_mic_key_btn, mic_key_label())
+	for btn in [main._ui_voice_model_btn, main._ui_voice_commands_btn, main._ui_voice_prefix_btn, main._ui_voice_confirm_btn, main._ui_voice_ease_btn, main._ui_mic_key_btn]:
+		if btn:
+			btn.modulate.a = 1.0 if installed else 0.45
+
 func toggle_voice_prefix():
+	if needs_speech_model():
+		return
 	main.settings.voice_require_prefix = not main.settings.voice_require_prefix
 	_save_setting(main._ui_voice_prefix_btn, "On" if main.settings.voice_require_prefix else "Off")
 	if main.ui_controller.has_method("refresh_voice_commands"):
@@ -2740,6 +3489,8 @@ func toggle_voice_prefix():
 
 ## Advanced Settings > Voice Commands > Commands. Off: voice typing only types.
 func toggle_voice_commands():
+	if needs_speech_model():
+		return
 	main.settings.voice_commands = not main.settings.voice_commands
 	_save_setting(main._ui_voice_commands_btn, "On" if main.settings.voice_commands else "Off")
 	if main.ui_controller.has_method("refresh_voice_commands"):
@@ -2747,14 +3498,13 @@ func toggle_voice_commands():
 
 ## Advanced Settings > Logging. The launcher reads the saved choice when Nightfall starts and
 ## either writes the run's log or doesn't, so a change shows next start.
-const LOGGING_STARTS := "Logging starts the next time Nightfall starts. Restart Nightfall to log this session's problem."
+const LOGGING_STARTS := "Logging starts the next time Nightfall starts. Please restart Nightfall to begin logging."
 const LOGGING_STOPS := "Logging stops the next time Nightfall starts."
 
 ## What to say when Logging is switched: nothing when the choice is what this
 ## run is already doing. The launcher decides at start whether a run is
 ## logged, so the switch can't take effect before the next start, and the
-## tooltip alone didn't get that across (2026-11-18: a test run went
-## unlogged).
+## tooltip alone doesn't get that across.
 static func logging_notice(wanted: bool, this_run_logs: bool) -> String:
 	if wanted == this_run_logs:
 		return ""
@@ -2768,17 +3518,21 @@ func toggle_logging():
 		main.comp.show_notice(Localization.t(notice), 6.0)
 
 func toggle_voice_confirm():
+	if needs_speech_model():
+		return
 	main.settings.voice_confirm = not main.settings.voice_confirm
 	_save_setting(main._ui_voice_confirm_btn, "On" if main.settings.voice_confirm else "Off")
 
 # Which speech model voice typing uses. Switching loads the other one, which
 # takes a second or two; a model that isn't installed is skipped with a notice.
 func cycle_voice_model():
+	if needs_speech_model():
+		return
 	var wanted: int = (main.settings.voice_model + 1) % VoiceTyping.MODEL_FILES.size()
 	if not VoiceTyping.size_installed(wanted):
 		main._log("[VOICE] Speech Model %s asked for, but %s isn't there" % [VoiceTyping.MODEL_LABELS[wanted], VoiceTyping.model_path(wanted)])
 		if main.comp:
-			main.comp.show_notice(Localization.t("The %s speech model isn't installed. Run install.sh again to download it.") % VoiceTyping.MODEL_LABELS[wanted], 4.0)
+			main.comp.show_notice(Localization.t("The %s speech model isn't installed. To download it, run speech-models.sh in Games > NightfallFrame.") % VoiceTyping.MODEL_LABELS[wanted], 4.0)
 		return
 	if main.voice_typing and main.voice_typing.is_busy():
 		if main.comp:
@@ -2794,13 +3548,20 @@ func toggle_keep_room_position():
 	main.settings.keep_room_position = not main.settings.keep_room_position
 	_save_setting(main._ui_keep_room_btn, "Same Spot" if main.settings.keep_room_position else "In Front")
 
-# The Start Distance slider: its 20 steps are a quarter of a metre each, from
-# 1 m to 6 m.
+func toggle_hide_in_room_view():
+	main.settings.hide_in_room_view = not main.settings.hide_in_room_view
+	_save_setting(main._ui_room_hide_btn, "On" if main.settings.hide_in_room_view else "Off")
+
+# The Start Distance slider: quarter-metre steps from 1 m to 10 m (36 steps). Its value is the bar's fill, 0 to 100.
+const START_DISTANCE_STEPS := 36
+
 static func start_distance_from_slider(value: int) -> float:
-	return AppSettings.SCREEN_START_DISTANCE_MIN + clampi(value, 0, 100) / 5.0 * 0.25
+	var step := roundi(clampi(value, 0, 100) * START_DISTANCE_STEPS / 100.0)
+	return AppSettings.SCREEN_START_DISTANCE_MIN + step * 0.25
 
 static func start_distance_to_slider(metres: float) -> int:
-	return clampi(int(round((metres - AppSettings.SCREEN_START_DISTANCE_MIN) / 0.25)) * 5, 0, 100)
+	var step := clampi(roundi((metres - AppSettings.SCREEN_START_DISTANCE_MIN) / 0.25), 0, START_DISTANCE_STEPS)
+	return roundi(step * 100.0 / START_DISTANCE_STEPS)
 
 func set_screen_start_distance(value: int, commit: bool) -> void:
 	main.settings.screen_start_distance = start_distance_from_slider(value)
@@ -2816,11 +3577,26 @@ func set_screen_start_distance(value: int, commit: bool) -> void:
 const SCREEN_SIZE_MIN_PER_METRE := 0.3
 
 static func screen_width_from_slider(value: int, distance: float) -> float:
-	return distance * lerpf(SCREEN_SIZE_MIN_PER_METRE, VRScreen.MAX_WIDTH_PER_METRE, clampi(value, 0, 100) / 100.0)
+	var widest := distance * VRScreen.MAX_WIDTH_PER_METRE
+	return minf(snap_screen_width(distance * lerpf(SCREEN_SIZE_MIN_PER_METRE, VRScreen.MAX_WIDTH_PER_METRE, clampi(value, 0, 100) / 100.0)), widest)
+
+## Round numbers are easy to land on. The slider has 100 positions,
+## 2.7% of the distance apart (16 cm at 6 m), and widths go in quarter
+## metres from 2 m (tenths below), so no quarter is skipped up to about 9 m
+## away and the screen doesn't jump half a metre at a time.
+const SCREEN_SIZE_STEPS := 100
+
+static func snap_screen_width(width: float) -> float:
+	var step := 0.25 if width >= 2.0 else 0.1
+	return maxf(roundf(width / step) * step, 0.1)
 
 static func screen_width_to_slider(width: float, distance: float) -> int:
 	var share: float = inverse_lerp(SCREEN_SIZE_MIN_PER_METRE, VRScreen.MAX_WIDTH_PER_METRE, width / maxf(distance, 0.01))
-	return clampi(roundi(share * 20.0) * 5, 0, 100)
+	return clampi(roundi(share * 100.0), 0, 100)
+
+## "9.0 m", "9.25 m": as many decimals as the width has.
+static func screen_width_text(width: float) -> String:
+	return ("%.1f m" if is_equal_approx(snappedf(width, 0.1), width) else "%.2f m") % width
 
 func _screen_view_distance() -> float:
 	if main.primary_screen == null or main.xr_camera == null:
@@ -2844,7 +3620,7 @@ func refresh_screen_size_btn() -> void:
 	var s = main.primary_screen
 	if s == null or main._ui_screen_size_btn == null:
 		return
-	main.ui_controller.set_slider_value(main._ui_screen_size_btn, screen_width_to_slider(s.mesh_size.x, _screen_view_distance()), "%.1f m" % s.mesh_size.x)
+	main.ui_controller.set_slider_value(main._ui_screen_size_btn, screen_width_to_slider(s.mesh_size.x, _screen_view_distance()), screen_width_text(s.mesh_size.x))
 
 func refresh_start_distance_btn() -> void:
 	var metres: float = main.settings.screen_start_distance
@@ -2860,9 +3636,20 @@ func toggle_haptics():
 	if main.settings.haptics > 0:
 		main.buzz(main.xr_interaction._active_hand, 0.5, 0.05)
 
+## With no speech model installed the Mic key opens Windows dictation whatever
+## this says, so the button stays on Windows and says why;
+## the choice made earlier comes back once a model is installed.
 func cycle_mic_key_mode():
+	if needs_speech_model():
+		main.ui_controller.update_option_btn(main._ui_mic_key_btn, mic_key_label())
+		return
 	main.settings.mic_key_mode = 1 - main.settings.mic_key_mode
-	_save_setting(main._ui_mic_key_btn, "Windows" if main.settings.mic_key_mode == 1 else "Nightfall")
+	_save_setting(main._ui_mic_key_btn, mic_key_label())
+
+func mic_key_label() -> String:
+	if main.device_is_steam_frame and not speech_model_installed():
+		return "Windows"
+	return "Windows" if main.settings.mic_key_mode == 1 else "Nightfall"
 
 ## Advanced Settings > Reset Settings: a way back to the
 ## defaults for someone who has changed too much to find it. Two presses within RESET_CONFIRM_SEC; then
@@ -2910,8 +3697,7 @@ func save_panel_spots():
 
 ## The saved default spots as they are kept: x, y, z in metres from the
 ## viewer and yaw, pitch in radians. Written at start-up and on saving, so a
-## log shows where someone likes their menu and keyboard (how Nightfall's own
-## default spots were read out, 2026-11-17).
+## log shows where someone likes their menu and keyboard.
 func spots_text() -> String:
 	return "menu %s, keyboard %s" % [spot_text(main.settings.menu_spot), spot_text(main.settings.keyboard_spot)]
 
@@ -2928,16 +3714,147 @@ func reset_panel_spots():
 	main.ui_controller.update_option_btn(main._ui_save_spots_btn, "")
 	main._log("[SPOTS] Back to Nightfall's default spots")
 
+## Advanced Settings > Dashboard Icon: Nightfall's icon in SteamVR's
+## dashboard bar, turned off or on the way the installer and dashboard-icon.sh
+## do it: the "dashboard-icon" file in Nightfall's folder says yes or no, and
+## overlay/icon-service.sh on|off starts or stops the helper that shows it
+## (off also takes it out of SteamVR). Nightfall's folder is where its
+## executable is. Offered only where the helper is installed.
+static func app_folder() -> String:
+	return OS.get_executable_path().get_base_dir()
+
+static func dashboard_icon_offered() -> bool:
+	var dir := app_folder()
+	return FileAccess.file_exists(dir.path_join("overlay/nightfall-overlay")) and FileAccess.file_exists(dir.path_join("overlay/icon-service.sh"))
+
+func dashboard_icon_on() -> bool:
+	var f := FileAccess.open(app_folder().path_join("dashboard-icon"), FileAccess.READ)
+	return f != null and f.get_line().strip_edges() == "yes"
+
+func dashboard_icon_label() -> String:
+	return "On" if dashboard_icon_on() else "Off"
+
+func toggle_dashboard_icon() -> void:
+	var on := not dashboard_icon_on()
+	var f := FileAccess.open(app_folder().path_join("dashboard-icon"), FileAccess.WRITE)
+	if f == null:
+		main._log("[ICON] Dashboard Icon: couldn't write dashboard-icon (%s)" % error_string(FileAccess.get_open_error()))
+		return
+	f.store_line("yes" if on else "no")
+	f.close()
+	# Not waited for (off can take a few seconds); env -u: the helper is a
+	# program of its own, not run with Nightfall's libraries.
+	var pid := OS.create_process("env", ["-u", "LD_LIBRARY_PATH", "-u", "LD_PRELOAD", "bash", app_folder().path_join("overlay/icon-service.sh"), "on" if on else "off"])
+	main.ui_controller.update_option_btn(main._ui_dashboard_icon_btn, dashboard_icon_label())
+	main._log("[ICON] Dashboard Icon: %s (icon-service.sh %s, pid %d)" % [dashboard_icon_label(), "on" if on else "off", pid])
+
+## Advanced Settings > Wi-Fi Power Saving: Off is off while Nightfall runs
+## (nightfall.sh switches it at the start and back at the end), On is left
+## alone. It is the installer's question again, kept in "wifi-power-answer" by
+## wifi-power-permission.sh, which also switches it now (as root: sudo).
+const WIFI_POWER_NO_PERMISSION := "Wi-Fi power saving is on, and Nightfall can't switch it off without your permission. Connecting right after a stream ends may fail for a minute. To allow it, run wifi-power-permission.sh in Nightfall's folder."
+var _wifi_power_off := OS.get_environment("NIGHTFALL_WIFI_POWER") in ["off", "already_off"]
+var _wifi_power_busy := false
+# What it is meant to be: moving to another node switches it back on.
+var _wifi_power_want_off := _wifi_power_off
+
+static func wifi_power_offered() -> bool:
+	return FileAccess.file_exists(app_folder().path_join("wifi-power-permission.sh"))
+
+func wifi_power_label() -> String:
+	return "Off" if _wifi_power_off else "On"
+
+## Reads the real state; if it came back on by itself, switches it off again.
+func check_wifi_power(why: String) -> void:
+	if _wifi_power_busy or not wifi_power_offered():
+		return
+	_wifi_power_busy = true
+	WorkerThreadPool.add_task(_read_wifi_power.bind(why))
+
+## On a worker thread.
+func _read_wifi_power(why: String) -> void:
+	var out := []
+	OS.execute("/usr/bin/env", ["-u", "LD_LIBRARY_PATH", "-u", "LD_PRELOAD", "timeout", "3", "iw", "dev", "wlan0", "get", "power_save"], out)
+	_wifi_power_read.call_deferred(why, str(out[0]).strip_edges() if not out.is_empty() else "")
+
+func _wifi_power_read(why: String, said: String) -> void:
+	_wifi_power_busy = false
+	if not said.begins_with("Power save: "):
+		main._log("[WIFI-POWER] %s: state not readable (%s)" % [why, said.left(80)])
+		return
+	_wifi_power_off = said.ends_with(" off")
+	if _wifi_power_want_off and not _wifi_power_off:
+		main._log("[WIFI-POWER] %s: it came back on; switching it off again" % why)
+		toggle_wifi_power()
+	elif main._ui_wifi_power_btn:
+		main.ui_controller.update_option_btn(main._ui_wifi_power_btn, wifi_power_label())
+
+func toggle_wifi_power() -> void:
+	if _wifi_power_busy:
+		return
+	_wifi_power_busy = true
+	WorkerThreadPool.add_task(_switch_wifi_power.bind("on" if _wifi_power_off else "off"))
+
+## On a worker thread: sudo can take a second or two.
+func _switch_wifi_power(to: String) -> void:
+	var out := []
+	var code := OS.execute("/usr/bin/env", ["-u", "LD_LIBRARY_PATH", "-u", "LD_PRELOAD", "bash", app_folder().path_join("wifi-power-permission.sh"), "--switch", to], out)
+	_wifi_power_switched.call_deferred(to, code, str(out[0]).strip_edges() if not out.is_empty() else "")
+
+func _wifi_power_switched(to: String, code: int, said: String) -> void:
+	_wifi_power_busy = false
+	if code == 0:
+		_wifi_power_off = to == "off"
+		_wifi_power_want_off = _wifi_power_off
+	elif code == 3 and main.comp:
+		_wifi_power_want_off = false # not allowed: don't ask again at every move
+		main.comp.show_notice(WIFI_POWER_NO_PERMISSION, 12.0)
+	main.ui_controller.update_option_btn(main._ui_wifi_power_btn, wifi_power_label())
+	main._log("[WIFI-POWER] menu: asked for %s, result %d (%s)" % [to, code, said])
+
+## Advanced Settings > Clipboard Sharing (ClipboardSharing): Copy and
+## Paste during a stream carry text between the headset and the PC.
+func toggle_clipboard_sharing() -> void:
+	main.settings.clipboard_sharing = not main.settings.clipboard_sharing
+	_save_setting(main._ui_clipboard_btn, "On" if main.settings.clipboard_sharing else "Off")
+
+## Advanced Settings > Heat Icon: the icon beside the signal bars
+## (it opens the Headset page) as a gauge, a number, or not at all.
+const HEAT_ICON_LABELS := ["Off", "Gauge", "Number"]
+
+func cycle_heat_icon() -> void:
+	main.settings.frame_heat_icon = (main.settings.frame_heat_icon + 1) % HEAT_ICON_LABELS.size()
+	_save_setting(main._ui_heat_icon_btn, HEAT_ICON_LABELS[main.settings.frame_heat_icon])
+	main.ui_controller.apply_heat_icon()
+	main._log("[HEADSET] Heat Icon: %s" % HEAT_ICON_LABELS[main.settings.frame_heat_icon])
+
+func cycle_battery_icon() -> void:
+	main.settings.frame_battery_icon = (main.settings.frame_battery_icon + 1) % FrameHeadsetPanel.BATTERY_ICON_LABELS.size()
+	_save_setting(main._ui_battery_icon_btn, FrameHeadsetPanel.BATTERY_ICON_LABELS[main.settings.frame_battery_icon])
+	main.ui_controller.apply_heat_icon()
+	main._log("[HEADSET] Battery Icon: %s" % FrameHeadsetPanel.BATTERY_ICON_LABELS[main.settings.frame_battery_icon])
+
+func toggle_heat_warning() -> void:
+	main.settings.frame_heat_warning = not main.settings.frame_heat_warning
+	_save_setting(main._ui_heat_warning_btn, "On" if main.settings.frame_heat_warning else "Off")
+	main._log("[HEADSET] Heat Warning: %s" % ("On" if main.settings.frame_heat_warning else "Off"))
+
+## Advanced Settings > Curved Screen (FrameSharpCurve; not offered).
+func toggle_curved_layer():
+	main.settings.frame_curved_layer = not main.settings.frame_curved_layer
+	_save_setting(main._ui_curved_layer_btn, "Layer" if main.settings.frame_curved_layer else "3D Scene")
+	main._log("[CURVE] Curved Screen: %s" % ("Layer" if main.settings.frame_curved_layer else "3D Scene"))
+
 func toggle_curved_filter():
 	main.settings.frame_fast_filter = not main.settings.frame_fast_filter
 	_save_setting(main._ui_curved_filter_btn, "Fast" if main.settings.frame_fast_filter else "Full")
 
-# Steam Frame, experimental. Foveated rendering draws the part of each eye's
+# Steam Frame. Foveated rendering draws the part of each eye's
 # picture away from where you look at lower resolution. SteamVR offers it to
 # native apps (XR_FB_foveation with a Vulkan fragment density map, following
 # the eyes through XR_META_foveation_eye_tracked), and the engine applies it
 # when the viewport's shading rate follows the XR runtime. What it takes on
-# the Frame, found in 5v to 6f and in Godot's issue tracker:
+# the Frame (see also Godot's issue tracker):
 #  - An engine with Godot PR 124811 (issue 124141): stock 4.7 draws the scene
 #    in subpasses that keep the Frame's driver out of its tiled mode, and
 #    outside it the density map does nothing. The package's engine is built
@@ -2948,12 +3865,12 @@ func toggle_curved_filter():
 #  - "Subsampled images" off (package/override.cfg): SteamVR can't show them
 #    yet, the picture comes out warped.
 #  - Changing the level on a live eye picture (swapchain) stops foveation
-#    until restart (6f), with no error from SteamVR. The engine decides when
+#    until restart, with no error from SteamVR. The engine decides when
 #    it creates the eye pictures whether to ask for the runtime's foveation
 #    (only if the level is above 0 at that moment), and it creates them anew
 #    whenever their size changes. So a change of level here also changes the
 #    render size by a hair, which rebuilds the eye pictures with the new
-#    level: the same thing that happens at start. Tried first in 6k.
+#    level: the same thing that happens at start.
 # Measured on a 7.6 m curved screen with fade and glow: Low 7.4, Medium 7.2,
 # High 7.2 ms; direct drawing without foveation 6.2 ms.
 const FOVEATION_LABELS := ["Off", "Low", "Medium", "High"]
@@ -2969,15 +3886,10 @@ func cycle_foveation():
 	_save_setting(main._ui_foveation_btn, FOVEATION_LABELS[main.settings.frame_foveation])
 	apply_foveation()
 
-## Steam Frame, experimental: Picture > Flat Screen Detail. Full draws the
-## flat screen's layer pictures at 4K; Stream Size at the stream's own size.
+## Steam Frame: a flat Layer screen's pictures are drawn at the stream's own
+## size (always 4K would only enlarge the picture and cost frames with AI 3D).
 func flat_screen_detail_label() -> String:
 	return "Stream Size" if main.settings.frame_layer_match_stream else "Full"
-
-func toggle_flat_screen_detail():
-	main.settings.frame_layer_match_stream = not main.settings.frame_layer_match_stream
-	_save_setting(main._ui_flat_detail_btn, flat_screen_detail_label())
-	apply_flat_screen_detail()
 
 ## Puts the saved choice in force: at start (before any layer exists), and
 ## whenever the option changes. Each screen is asked again for the size it
@@ -2995,6 +3907,18 @@ func apply_flat_screen_detail() -> void:
 	main._log("[PICTURE] flat screen detail %s (layer pictures %s)" % [flat_screen_detail_label().to_lower(),
 		str(primary.comp_viewport.size) if primary and primary.comp_viewport else "not made yet"])
 
+## How frame synthesis stands, for the log: asked for in project.godot,
+## offered by the runtime, and switched on.
+func frame_synthesis_state() -> String:
+	if not ProjectSettings.get_setting_with_override("xr/openxr/extensions/frame_synthesis"):
+		return "off"
+	if not Engine.has_singleton("OpenXRFrameSynthesisExtension"):
+		return "asked for, but this engine doesn't have it"
+	var ext: Object = Engine.get_singleton("OpenXRFrameSynthesisExtension")
+	if not ext.call("is_available"):
+		return "asked for, but the runtime doesn't offer it"
+	return "on" if ext.call("is_enabled") else "offered, but not switched on"
+
 ## Puts the saved level in force: at start, and whenever the option changes.
 func apply_foveation() -> void:
 	if not (main.device_is_steam_frame and main.is_xr_active):
@@ -3002,10 +3926,19 @@ func apply_foveation() -> void:
 	var xr := XRServer.find_interface("OpenXR") as OpenXRInterface
 	if xr == null:
 		return
-	var level: int = main.settings.frame_foveation
+	var level: int = main.settings.foveation()
 	if level > 0 and not xr.is_foveation_supported():
 		main._log("[PICTURE] foveation %s asked for, but the runtime doesn't offer it" % FOVEATION_LABELS[level].to_lower())
 		level = 0
+	if not _foveation_logged:
+		# The eye pictures' depth goes to SteamVR with them, so a frame
+		# the app misses can be re-shown in the right place (Valve's
+		# Performance Assessment page "strongly recommend[s]" depth and
+		# motion for reprojection). Set in project.godot for Linux only.
+		main._log("[PICTURE] depth handed to SteamVR with the eye pictures: %s" % ("on" if ProjectSettings.get_setting_with_override("xr/openxr/submit_depth_buffer") else "off"))
+		# Frame synthesis (motion and depth for SteamVR's frame
+		# synthesis), the other half of that recommendation. Linux only.
+		main._log("[PICTURE] frame synthesis: %s" % frame_synthesis_state())
 	if level == foveation_active:
 		if level == 0 and not _foveation_logged:
 			main._log("[PICTURE] foveation off")
@@ -3019,9 +3952,216 @@ func apply_foveation() -> void:
 	main.get_viewport().vrs_mode = Viewport.VRS_XR if level > 0 else Viewport.VRS_DISABLED
 	# Rebuild the eye pictures so they are created for this level.
 	_foveation_rebuilds += 1
-	xr.render_target_size_multiplier = FOVEATION_REBUILD_SCALES[_foveation_rebuilds % FOVEATION_REBUILD_SCALES.size()]
+	xr.render_target_size_multiplier = _eye_picture_scale()
+	# Rebuilt eye pictures lose the see-through setup (the sky would be clear
+	# at launch with passthrough on); set it up again, as a sky
+	# size change does.
+	if main.settings.passthrough_enabled:
+		main.get_tree().create_timer(1.0).timeout.connect(_reapply_passthrough_after_resize)
 	main._log("[PICTURE] foveation %s (subsampled images %s, eye pictures rebuilt %d times, render scale %.3f)" % [
 		FOVEATION_LABELS[level].to_lower(), xr.foveation_with_subsampled_images, _foveation_rebuilds, xr.render_target_size_multiplier])
+
+## The skies fill every pixel of both eye pictures (3408 square each), which
+## costs about 4 ms a frame on the headset. While a sky shows and the screen
+## is its own layer (so the 3D scene holds only the sky), the eye pictures are
+## drawn smaller; the sky is soft enough that it hardly shows. A curved screen
+## is drawn in the 3D scene, so then the full size stays.
+## Advanced Settings > Background Resolution: the background is drawn at most
+## this wide (never above Render Resolution). Auto: 2640 at 72 Hz, 1728 at
+## 90, 1512 at 120, 1296 at 144: the background is drawn every frame, and at
+## higher rates a larger one heats the graphics chip into slowing down. Wider
+## than 2640 shows nothing more (the stored background has about 11 pixels a
+## degree, 23 in the band).
+const BG_RES_WIDTHS := [0, 1296, 1728, 2160, 2640]
+const BG_RES_LABELS := ["Auto", "1296", "1728", "2160", "2640"]
+var sky_scale_on := false
+var _scene_scale_applied := 1.0
+var _sky_scale_applied := 0.0
+
+## Auto's width at the display's rate `hz`.
+static func bg_auto_width(hz: float) -> int:
+	if hz <= 76.0:
+		return 2640
+	if hz <= 91.0:
+		return 1728
+	return 1512 if hz <= 121.0 else 1296
+
+## The background's width for the choice `choice`, with the 3D scene drawn
+## `scene_w` wide at `hz` (0 when not known yet: Auto's).
+static func bg_width_for(choice: int, scene_w: int, hz: float = 90.0, heat_steps: int = 0) -> int:
+	var w: int = BG_RES_WIDTHS[clampi(choice, 0, BG_RES_WIDTHS.size() - 1)]
+	if w == 0:
+		w = bg_auto_width_heat(hz, heat_steps)
+	return mini(w, scene_w) if scene_w > 0 else w
+
+## The size the background's eye pictures are drawn at, against the 3D
+## scene's width (an unknown width: half, the cheaper size).
+static func sky_eye_scale_for(scene_w: int, hz: float = 90.0, choice: int = 0, heat_steps: int = 0) -> float:
+	if scene_w <= 0:
+		return 0.5
+	return minf(1.0, float(bg_width_for(choice, scene_w, hz, heat_steps)) / float(scene_w))
+
+func _sky_scale_now() -> float:
+	return sky_eye_scale_for(scene_width(), float(main.display_refresh_rate), main.settings.bg_res(), _bg_heat_steps)
+
+## Auto steps the background down a notch while the headset slows the
+## graphics chip to cool it: the first step after BG_HEAT_FIRST_S of slowdown,
+## another every BG_HEAT_NEXT_S it goes on, down to 1296. It goes back up only
+## when something changes (Render Resolution, the rate, the background,
+## passthrough or its fade, the depth model), the stream ends, or Nightfall
+## starts again: stepping back up by itself would only heat it up again.
+const BG_HEAT_NOTCHES := [2640, 2160, 1728, 1296]
+const BG_HEAT_FIRST_S := 30.0
+const BG_HEAT_NEXT_S := 180.0
+var _bg_heat_steps := 0
+var _bg_heat_since := -1.0
+var _bg_heat_sig := ""
+
+## Auto's width at `hz`, `steps` notches down for heat (never below 1296).
+static func bg_auto_width_heat(hz: float, steps: int) -> int:
+	var w := bg_auto_width(hz)
+	if steps <= 0:
+		return w
+	var i := 0
+	while i < BG_HEAT_NOTCHES.size() - 1 and int(BG_HEAT_NOTCHES[i]) > w:
+		i += 1
+	return int(BG_HEAT_NOTCHES[mini(i + steps, BG_HEAT_NOTCHES.size() - 1)])
+
+func _bg_heat_tick(now: float) -> void:
+	var on: bool = main.device_is_steam_frame and main.is_streaming and main.settings.bg_res() == 0 and sky_scale_on
+	var sig := "%d|%d|%d|%s|%d|%d" % [scene_width(), int(main.display_refresh_rate), int(main.settings.background_mode),
+		str(main.settings.passthrough_enabled), int(main.settings.passthrough_fade_pct), frame_depth_model()]
+	if not on or sig != _bg_heat_sig:
+		_bg_heat_sig = sig
+		_bg_heat_since = -1.0
+		if _bg_heat_steps > 0:
+			_bg_heat_steps = 0
+			main._log("[PICTURE] Background Resolution: Auto back to %d wide (something changed)" % bg_auto_width(float(main.display_refresh_rate)))
+			update_sky_eye_scale()
+		return
+	if not headset_slowed("gpu"):
+		_bg_heat_since = -1.0
+		return
+	if _bg_heat_since < 0.0:
+		_bg_heat_since = now
+		return
+	var hz := float(main.display_refresh_rate)
+	if now - _bg_heat_since >= (BG_HEAT_FIRST_S if _bg_heat_steps == 0 else BG_HEAT_NEXT_S) \
+			and bg_auto_width_heat(hz, _bg_heat_steps) > int(BG_HEAT_NOTCHES[-1]):
+		_bg_heat_steps += 1
+		_bg_heat_since = now
+		main._log("[PICTURE] Background Resolution: Auto down to %d wide for heat (the headset is slowing the graphics chip)" % bg_auto_width_heat(hz, _bg_heat_steps))
+		update_sky_eye_scale()
+
+func bg_res_label() -> String:
+	return BG_RES_LABELS[clampi(main.settings.frame_bg_res, 0, BG_RES_LABELS.size() - 1)]
+
+func cycle_bg_res() -> void:
+	main.settings.frame_bg_res = (main.settings.frame_bg_res + 1) % BG_RES_WIDTHS.size()
+	_save_setting(main._ui_bg_res_btn, bg_res_label())
+	main._log("[PICTURE] Background Resolution: %s (%d wide now)" % [bg_res_label(),
+		bg_width_for(main.settings.bg_res(), scene_width(), float(main.display_refresh_rate))])
+	update_sky_eye_scale()
+
+func _eye_picture_scale() -> float:
+	var base: float = FOVEATION_REBUILD_SCALES[_foveation_rebuilds % FOVEATION_REBUILD_SCALES.size()]
+	return base * (_sky_scale_now() if sky_scale_on else 1.0) * _scene_scale()
+
+## Picture > Render Resolution. SteamVR's per-app setting (asked by the
+## installer) takes effect only at launch. Nightfall can make its eye pictures
+## another size live (as for the background), without a flash since engine
+## patch 0007, so the whole scene can follow a choice made in the menu, below
+## or above SteamVR's setting. SteamVR: its setting. The steps are
+## the installer's four and 2160 between the first two.
+const SCENE_RES_WIDTHS := [0, 1728, 2160, 2640, 3024, 3408]
+const SCENE_RES_LABELS := ["SteamVR", "1728", "2160", "2640", "3024", "3408"]
+
+func scene_res_label() -> String:
+	return SCENE_RES_LABELS[clampi(main.settings.frame_scene_res, 0, SCENE_RES_LABELS.size() - 1)]
+
+func cycle_scene_res() -> void:
+	main.settings.frame_scene_res = (main.settings.frame_scene_res + 1) % SCENE_RES_WIDTHS.size()
+	_save_setting(main._ui_scene_res_btn, scene_res_label())
+	main._log("[PICTURE] Resolution: %s (SteamVR's setting %d)" % [scene_res_label(), main._xr_render_width])
+	update_sky_eye_scale()
+
+## The width Nightfall draws its 3D scene at: the menu's choice, or SteamVR's.
+static func scene_width_for(choice: int, steamvr_width: int) -> int:
+	var w: int = SCENE_RES_WIDTHS[clampi(choice, 0, SCENE_RES_WIDTHS.size() - 1)]
+	return w if w > 0 else steamvr_width
+
+func scene_width() -> int:
+	return scene_width_for(main.settings.scene_res(), main._xr_render_width)
+
+func _scene_scale(sky_on: bool = sky_scale_on) -> float:
+	if not main.device_is_steam_frame or main._xr_render_width <= 0:
+		return 1.0
+	var w := scene_width()
+	# Nothing in the 3D scene needs it sharp: smaller eye pictures.
+	if scene_idle(sky_on):
+		w = mini(w, IDLE_SCENE_WIDTH)
+	return float(w) / float(main._xr_render_width)
+
+## The eye pictures hold Nightfall's 3D scene. On the Frame the screen, menu,
+## keyboard, cursor, rays and controllers are layers, which SteamVR draws from
+## their own pictures, so with no background (Black) the 3D scene holds
+## nothing that needs to be sharp, and drawing it full size costs about 2 W,
+## in Nightfall and in SteamVR's compositor, which reprojects the eye pictures
+## every frame. Full size comes back the
+## moment something sharp is in the 3D scene: a background (which has its own
+## Background Resolution), a screen drawn in it, the extra screens (their grab
+## bars are drawn in it), or controllers drawn in it (Controllers in Front off).
+const IDLE_SCENE_WIDTH := 1728
+
+static func scene_idle_for(in_scene: bool, sky_on: bool, screens: int, models_shown: bool, controllers_as_layers: bool) -> bool:
+	if in_scene or sky_on or screens > 1:
+		return false
+	return not models_shown or controllers_as_layers
+
+func scene_idle(sky_on: bool = sky_scale_on) -> bool:
+	if not main.device_is_steam_frame:
+		return false
+	var models = main.get("frame_controller_models")
+	var models_shown: bool = models != null and models.is_visible_in_tree()
+	var as_layers: bool = main.controllers_drawn_as_layers()
+	return scene_idle_for(_screen_drawn_in_scene(), sky_on, main.screens.size(), models_shown, as_layers)
+
+
+func update_sky_eye_scale() -> void:
+	if not (main.device_is_steam_frame and main.is_xr_active):
+		return
+	var want: bool = main.night_sky != null and main.night_sky.is_shown() and not _screen_drawn_in_scene()
+	var want_sky_scale := _sky_scale_now() if want else 0.0
+	var want_scene := _scene_scale(want)
+	if want == sky_scale_on and is_equal_approx(want_sky_scale, _sky_scale_applied) \
+			and is_equal_approx(want_scene, _scene_scale_applied):
+		return
+	var xr := XRServer.find_interface("OpenXR") as OpenXRInterface
+	if xr == null:
+		return
+	var sky_changed := want != sky_scale_on or not is_equal_approx(want_sky_scale, _sky_scale_applied)
+	sky_scale_on = want
+	_sky_scale_applied = want_sky_scale
+	var scene_changed := not is_equal_approx(want_scene, _scene_scale_applied)
+	_scene_scale_applied = want_scene
+	xr.render_target_size_multiplier = _eye_picture_scale()
+	if scene_changed:
+		main._log("[PICTURE] 3D scene drawn %dpx wide (eye pictures %dpx; SteamVR's setting %d)%s" % [int(round(main._xr_render_width * want_scene)),
+			int(round(main._xr_render_width * xr.render_target_size_multiplier)), main._xr_render_width,
+			" (nothing in it needs to be sharp)" if scene_idle(want) else ""])
+	elif sky_changed:
+		main._log("[PICTURE] background shown: eye pictures %dpx wide" % int(round(main._xr_render_width * xr.render_target_size_multiplier)) if want else "[PICTURE] eye pictures back to full size")
+	# At launch with Passthrough on, the eye pictures are rebuilt for their new
+	# size just after the sky comes up, which can lose this set-up (the sky
+	# over the room wouldn't show until Passthrough or PT Fade changed), so it
+	# runs again once the rebuild is done.
+	if main.settings.passthrough_enabled:
+		main.get_tree().create_timer(1.0).timeout.connect(_reapply_passthrough_after_resize)
+
+func _reapply_passthrough_after_resize() -> void:
+	if main.settings.passthrough_enabled and main.is_xr_active:
+		main._log("[PASSTHROUGH] set up again after the eye pictures changed size")
+		apply_passthrough(true)
 
 ## The graphics driver (Mesa Turnip) draws tiled or direct. Foveation needs
 ## tiled; without foveation, tiled costs this scene twice the time. The
@@ -3040,17 +4180,560 @@ func set_driver_draw_mode(tiled: bool) -> void:
 	file.close()
 	main._log("[DRIVER] %s" % ("left to choose (tiled, for foveation)" if tiled else "asked for direct drawing (sysmem)"))
 
+func safeguards_label() -> String:
+	return "Shown Below" if main.settings.frame_safeguards_shown else "Enabled"
+
+## Advanced Settings > Performance > Performance Safeguards: shows or hides
+## that section. Hidden, its settings act as their defaults (on).
+func toggle_safeguards_shown():
+	var before := effective_stream_fps()
+	main.settings.frame_safeguards_shown = not main.settings.frame_safeguards_shown
+	_save_setting(main._ui_safeguards_btn, safeguards_label())
+	_apply_safeguards_section()
+	main._log("[SETTINGS] Performance Safeguards %s (in force: Camera FPS Limit %s, Background Safeguard %s)" % [
+		safeguards_label().to_lower(), CAMERA_LIMIT_LABELS[main.settings.camera_limit()], "On" if main.settings.bg_rate_guard() else "Off"])
+	_follow_camera_limit(before)
+	_artemis_held = not artemis_held_for_rate(main.settings.background_mode)
+	display_rate_changed()
+
+func _apply_safeguards_section() -> void:
+	if main.ui_controller:
+		main.ui_controller.set_section_shown(&"SettingsSafeguardsRow", main.settings.frame_safeguards_shown)
+	# Camera FPS Limit only while a camera add-on is fitted.
+	if main._ui_camera_limit_btn and addon_cameras.is_empty():
+		main._ui_camera_limit_btn.visible = false
+
+func legacy_label() -> String:
+	return "Shown Below" if main.settings.frame_legacy_shown else "Disabled"
+
+func toggle_legacy_options():
+	main.settings.frame_legacy_shown = not main.settings.frame_legacy_shown
+	_save_setting(main._ui_legacy_btn, legacy_label())
+	apply_legacy_options()
+
+## Advanced Settings > Legacy Options: shows or hides the Legacy section (its
+## buttons too, so voice commands don't reach them while hidden) and puts its
+## settings' effective values in force (AppSettings.flat_3d() and the rest).
+## At start only the section is set: the rest is applied as Nightfall comes up.
+func apply_legacy_options(at_start: bool = false) -> void:
+	if not main.device_is_steam_frame:
+		return
+	if main.ui_controller:
+		main.ui_controller.set_section_shown(&"SettingsLegacyRow", main.settings.frame_legacy_shown)
+	if at_start:
+		_apply_safeguards_section()
+	var s = main.settings
+	main._log("[SETTINGS] Legacy options %s (in force: Flat Screen %s, Render Resolution %s, Background Resolution %s, Curved Filter %s, Foveation %s)" % [
+		legacy_label().to_lower(), "3D Scene" if s.flat_3d() else "Layer", SCENE_RES_LABELS[clampi(s.scene_res(), 0, SCENE_RES_LABELS.size() - 1)],
+		BG_RES_LABELS[clampi(s.bg_res(), 0, BG_RES_LABELS.size() - 1)], "Fast" if s.fast_filter() else "Full", FOVEATION_LABELS[s.foveation()]])
+	if at_start:
+		return
+	if main.comp and main.comp.in_use:
+		main.comp.switch_to_comp_layer()
+	apply_foveation()
+	update_sky_eye_scale()
+
+## Advanced Settings > Legacy, a headset test (not saved): one button per
+## comparison ("earth", "4oclock", "massif", "hero", "physics", "bright"),
+## each flipping between Base and the versions packed with this build for its
+## group (SkyLayers.versions(): "<group>-<name>"). Each version is a whole
+## picture, so choices show together only where their combined picture is
+## packed, named "<a>+<b>+..." in sorted order (e.g.
+## "earth-g19geocolor+physics-paint"). A choice keeps as many of the other
+## buttons' choices as a packed picture allows; the rest go back to Base. A
+## choice with no packed picture at all (Brightness without Physics) is skipped.
+const ARTEMIS_TESTS := []
+const ARTEMIS_TEST_LABELS := {"physics-paint": "Physics + paint", "physics-nopaint": "Physics, no paint", "earth-g19geocolor": "GOES-19 GeoColor", "earth-limbband": "Limb band", "earth-evenrim": "Even rim", "bright-mid": "In between", "bright-dim": "Dimmed", "bright-eq": "Brighter", "bright-real": "Real numbers", "tint-calc": "Calculated", "tint-astro": "Astronaut view"}
+const ARTEMIS_BASE_LABELS := {"bright": "Base", "tint": "Current"}
+## group -> chosen version ("<group>-<name>"); a group not in it is on Base.
+var artemis_picks := {}
+
+static func artemis_combo(picks: Dictionary) -> String:
+	var parts: Array = picks.values()
+	parts.sort()
+	return "+".join(parts)
+
+func artemis_test_label(group: String) -> String:
+	var pick: String = artemis_picks.get(group, "")
+	if pick == "":
+		return ARTEMIS_BASE_LABELS.get(group, "Base")
+	return ARTEMIS_TEST_LABELS.get(pick, pick.trim_prefix(group + "-"))
+
+## The picks with group set to choice ("" = Base), keeping the largest set of
+## the other picks whose combined picture is packed; {} with ok false if none.
+func _artemis_try(group: String, choice: String, packed: Array) -> Array:
+	var others: Array = artemis_picks.keys()
+	others.erase(group)
+	var best := {}
+	var found := false
+	for mask in range((1 << others.size()) - 1, -1, -1):
+		var picks := {}
+		for i in others.size():
+			if mask & (1 << i):
+				picks[others[i]] = artemis_picks[others[i]]
+		if choice != "":
+			picks[group] = choice
+		var combo := artemis_combo(picks)
+		if (combo == "" or packed.has(combo)) and (not found or picks.size() > best.size()):
+			best = picks
+			found = true
+	return [found, best]
+
+func cycle_artemis_test(group: String):
+	var packed: Array = SkyLayers.versions()
+	var all: Array = [""]
+	for v in packed:
+		for part in String(v).split("+"):
+			if part.begins_with(group + "-") and not all.has(part):
+				all.append(part)
+	var at: int = all.find(artemis_picks.get(group, ""))
+	for step in range(1, all.size() + 1):
+		var tried: Array = _artemis_try(group, all[(at + step) % all.size()], packed)
+		if tried[0]:
+			artemis_picks = tried[1]
+			break
+	var combo := artemis_combo(artemis_picks)
+	SkyLayers.version = combo
+	for test in ARTEMIS_TESTS:
+		var btn = main.get(test[0])
+		if btn:
+			main.ui_controller.update_option_btn(btn, artemis_test_label(test[1]))
+	main._log("[SKY] Artemis Version: %s (for this run)" % ("Base" if combo == "" else combo))
+	if main.get("sky_layers"):
+		main.sky_layers.rebuild()
+
+func cycle_artemis_earth():
+	cycle_artemis_test("earth")
+
+func cycle_artemis_stone():
+	cycle_artemis_test("4oclock")
+
+func cycle_artemis_massif():
+	cycle_artemis_test("massif")
+
+func cycle_artemis_hero():
+	cycle_artemis_test("hero")
+
+func cycle_artemis_physics():
+	cycle_artemis_test("physics")
+
+func cycle_artemis_bright():
+	cycle_artemis_test("bright")
+
+func cycle_artemis_tint():
+	cycle_artemis_test("tint")
+
+## Advanced Settings > Controllers & Cursor > Beam Opacity / Beam Style / Beam
+## Color: the look of both beams (the layer beam and the 3D-scene one).
+static func beam_fade_from_slider(value: int) -> int:
+	return clampi(10 + roundi(value * 9 / 100.0) * 10, 10, 100)
+
+static func beam_fade_to_slider(pct: int) -> int:
+	return clampi(roundi((pct - 10) * 100 / 90.0), 0, 100)
+
+func set_beam_fade(value: int, commit: bool) -> void:
+	main.settings.beam_fade_pct = beam_fade_from_slider(value)
+	apply_beam_look()
+	if commit:
+		main.state_manager.save_state()
+
+func cycle_beam_style():
+	main.settings.beam_style = (main.settings.beam_style + 1) % CompositionControllerRays.STYLES.size()
+	apply_beam_look()
+	_save_setting(main._ui_beam_style_btn, CompositionControllerRays.STYLES[main.settings.beam_style])
+
+func cycle_beam_color():
+	main.settings.beam_color = (main.settings.beam_color + 1) % main.ambient_colors.size()
+	apply_beam_look()
+	_save_setting(main._ui_beam_color_btn, main.ambient_color_labels[main.settings.beam_color])
+
+func cycle_cursor_color():
+	main.settings.cursor_color = (main.settings.cursor_color + 1) % main.ambient_colors.size()
+	apply_cursor_color()
+	_save_setting(main._ui_cursor_color_btn, main.ambient_color_labels[main.settings.cursor_color])
+
+func cycle_controller_color():
+	main.settings.controller_color = (main.settings.controller_color + 1) % (main.ambient_colors.size() + 1)
+	apply_controller_color()
+	_save_setting(main._ui_controller_color_btn, controller_color_label())
+
+const CONTROLLER_FINISHES := ["Matte", "Glossy", "Soft"]
+
+func cycle_controller_finish():
+	main.settings.controller_finish = (main.settings.controller_finish + 1) % CONTROLLER_FINISHES.size()
+	apply_controller_color()
+	_save_setting(main._ui_controller_finish_btn, CONTROLLER_FINISHES[main.settings.controller_finish])
+
+func controller_color_label() -> String:
+	var i: int = clampi(main.settings.controller_color, 0, main.ambient_colors.size())
+	return "Default" if i == 0 else main.ambient_color_labels[i - 1]
+
+## Colors. The preset index each colour had before the sliders: Glow's
+## ambient_color, the cursor's and beam's indices, the controllers' 1 + index
+## (0 Default, their own look).
+static func _preset_color(s, colors: Array, kind: String) -> Color:
+	match kind:
+		"cursor": return colors[clampi(s.cursor_color, 0, colors.size() - 1)]
+		"beam": return colors[clampi(s.beam_color, 0, colors.size() - 1)]
+		"glow": return colors[clampi(s.ambient_color, 0, colors.size() - 1)]
+	var i: int = clampi(s.controller_color, 0, colors.size())
+	return Color.WHITE if i == 0 else colors[i - 1]
+
+## Hue's two places before the colours (AppSettings.cursor_hue and the others).
+const HUE_DEFAULT := -2
+const HUE_GRAY := -3
+## The glow's Default: the blue a new install starts with (main.ambient_colors).
+const GLOW_DEFAULT := 5
+
+## A colour's hue and tone: the sliders' own once moved, else those of the old
+## preset, White being Default.
+static func color_pick(s, colors: Array, kind: String) -> Vector2i:
+	var h: int = s.get(kind + "_hue")
+	if h != -1:
+		return Vector2i(h, s.get(kind + "_tone"))
+	var c := _preset_color(s, colors, kind)
+	var sat := roundi(c.s * 100.0)
+	if kind == "glow": # its Default is blue; a white chosen before stays white
+		if s.ambient_color == GLOW_DEFAULT:
+			return Vector2i(HUE_DEFAULT, 100)
+		if sat == 0:
+			return Vector2i(HUE_GRAY, 200)
+	return Vector2i(HUE_DEFAULT, 100) if sat == 0 else Vector2i(roundi(c.h * 100.0) % 100, 200 - sat)
+
+## Tone 0 (black) over 100 (the full colour) to 200 (white). The dark half goes
+## in even steps of the screen's own (sRGB) values, which look about even.
+static func color_at(h: int, tone: int) -> Color:
+	if h == HUE_DEFAULT:
+		return Color.WHITE
+	if h == HUE_GRAY:
+		return Color.from_hsv(0.0, 0.0, tone / 200.0)
+	return Color.from_hsv(h / 100.0, minf((200 - tone) / 100.0, 1.0), minf(tone / 100.0, 1.0))
+
+static func color_from(s, colors: Array, kind: String) -> Color:
+	var hex = s.get(kind + "_hex")
+	if hex:
+		return Color(hex)
+	var pick := color_pick(s, colors, kind)
+	if kind == "glow" and pick.x == HUE_DEFAULT:
+		return colors[GLOW_DEFAULT]
+	return color_at(pick.x, pick.y)
+
+# --- the colour picker page (ColorPickerPage) ---
+func color_now(kind: String) -> Color:
+	return color_from(main.settings, main.ambient_colors, kind)
+
+func color_is_default(kind: String) -> bool:
+	return main.settings.get(kind + "_hex") == "" and color_pick(main.settings, main.ambient_colors, kind).x == HUE_DEFAULT
+
+func color_state(kind: String) -> Array:
+	var pick := color_pick(main.settings, main.ambient_colors, kind)
+	return [pick.x, pick.y, main.settings.get(kind + "_hex")]
+
+func restore_color(kind: String, state: Array) -> void:
+	main.settings.set(kind + "_hue", state[0])
+	main.settings.set(kind + "_tone", state[1])
+	main.settings.set(kind + "_hex", state[2])
+	_apply_color(kind)
+	_color_saved(kind)
+
+## `hex` "" is Default. `commit` false while dragging: shown, not saved.
+func set_picked_color(kind: String, hex: String, commit: bool) -> void:
+	main.settings.set(kind + "_hex", hex)
+	if hex == "":
+		main.settings.set(kind + "_hue", HUE_DEFAULT)
+		main.settings.set(kind + "_tone", 100)
+	elif commit:
+		var near := nearest_pick(Color(hex))
+		main.settings.set(kind + "_hue", near.x)
+		main.settings.set(kind + "_tone", near.y)
+	_apply_color(kind)
+	if commit:
+		_color_saved(kind)
+
+func _color_saved(kind: String) -> void:
+	main.state_manager.save_state()
+	main._log("[SETTING] %s %s color: %s" % [Time.get_time_string_from_system(), kind, picked_label(kind)])
+
+func picked_label(kind: String) -> String:
+	return "Default" if color_is_default(kind) else ColorPickerPage.hex_of(color_now(kind))
+
+## The hue and tone closest to a colour.
+static func nearest_pick(c: Color) -> Vector2i:
+	var best := Vector2i(HUE_GRAY, 0)
+	var least := INF
+	for h in [HUE_GRAY, roundi(c.h * 100.0) % 100]:
+		for tone in 201:
+			var near := color_at(h, tone)
+			var off := Vector3(near.r - c.r, near.g - c.g, near.b - c.b).length_squared()
+			if off < least:
+				least = off
+				best = Vector2i(h, tone)
+	return best
+
+func open_cursor_color() -> void: main.ui_controller.open_color_page("cursor")
+func open_beam_color() -> void: main.ui_controller.open_color_page("beam")
+func open_controller_color() -> void: main.ui_controller.open_color_page("controller")
+func open_glow_color() -> void: main.ui_controller.open_color_page("glow")
+
+## The Hue slider: Default at the far left, then Gray, both wider than one
+## colour's step so they are easy to land on, then the hues.
+static func hue_from_slider(value: int) -> int:
+	if value < 3:
+		return HUE_DEFAULT
+	if value < 10:
+		return HUE_GRAY
+	return clampi(roundi((value - 10) * 99 / 90.0), 0, 99)
+
+static func hue_to_slider(h: int) -> int:
+	if h == HUE_DEFAULT:
+		return 0
+	if h == HUE_GRAY:
+		return 6
+	return 10 + roundi((h % 100) * 90 / 99.0)
+
+## The Shade slider has 40 steps, 20 on each side of the full colour.
+static func tone_from_slider(value: int) -> int:
+	return clampi(roundi(value * 40 / 100.0) * 5, 0, 200)
+
+static func tone_to_slider(tone: int) -> int:
+	return clampi(roundi(tone / 2.0), 0, 100)
+
+func _set_color_part(kind: String, part: String, value: int, commit: bool) -> void:
+	var pick := color_pick(main.settings, main.ambient_colors, kind)
+	if part == "hue":
+		pick.x = hue_from_slider(value)
+	elif value != tone_to_slider(pick.y): # a saved in-between shade stays when only touched
+		pick.y = tone_from_slider(value)
+		if pick.x == HUE_DEFAULT: # Default has no shades
+			pick.x = HUE_GRAY
+	main.settings.set(kind + "_hue", pick.x)
+	main.settings.set(kind + "_tone", pick.y)
+	main.settings.set(kind + "_hex", "")
+	_apply_color(kind)
+	if commit:
+		main.state_manager.save_state()
+		main._log("[SETTING] %s %s color: %s, shade %s%%" % [Time.get_time_string_from_system(), kind, hue_label(pick.x), str(pick.y / 2.0)])
+
+## Puts a colour where it shows.
+func _apply_color(kind: String) -> void:
+	match kind:
+		"cursor": apply_cursor_color()
+		"controller": apply_controller_color()
+		"glow":
+			if main.comp:
+				main.comp.apply_ambient_settings()
+	if kind == "beam":
+		apply_beam_look()
+	else:
+		refresh_color_sliders()
+
+func set_cursor_hue(value: int, commit: bool) -> void: _set_color_part("cursor", "hue", value, commit)
+func set_cursor_shade(value: int, commit: bool) -> void: _set_color_part("cursor", "shade", value, commit)
+func set_beam_hue(value: int, commit: bool) -> void: _set_color_part("beam", "hue", value, commit)
+func set_beam_shade(value: int, commit: bool) -> void: _set_color_part("beam", "shade", value, commit)
+func set_controller_hue(value: int, commit: bool) -> void: _set_color_part("controller", "hue", value, commit)
+func set_controller_shade(value: int, commit: bool) -> void: _set_color_part("controller", "shade", value, commit)
+func set_glow_hue(value: int, commit: bool) -> void: _set_color_part("glow", "hue", value, commit)
+func set_glow_shade(value: int, commit: bool) -> void: _set_color_part("glow", "shade", value, commit)
+
+static func hue_label(h: int) -> String:
+	if h == HUE_DEFAULT:
+		return "Default"
+	return "Gray" if h == HUE_GRAY else "%d°" % roundi(h * 3.6)
+
+## Each slider's bar shows its colour: Hue the full colour of that hue, Shade
+## the colour it gives.
+func refresh_color_sliders() -> void:
+	if not main.ui_controller:
+		return
+	for kind in ["cursor", "beam", "controller", "glow"]:
+		var pick := color_pick(main.settings, main.ambient_colors, kind)
+		var hue_btn = main.get("_ui_%s_hue_btn" % kind)
+		var shade_btn = main.get("_ui_%s_shade_btn" % kind)
+		main.ui_controller.set_slider_value(hue_btn, hue_to_slider(pick.x), hue_label(pick.x))
+		main.ui_controller.set_slider_fill(hue_btn, color_at(pick.x, 100))
+		var at := tone_to_slider(pick.y)
+		main.ui_controller.set_slider_value(shade_btn, at, "Default" if pick.x == HUE_DEFAULT else "%d%%" % at)
+		if pick.x != HUE_DEFAULT: # else the usual blue
+			main.ui_controller.set_slider_fill(shade_btn, color_at(pick.x, pick.y))
+		main.ui_controller.set_color_btn(main.get("_ui_%s_pick_btn" % kind), picked_label(kind), color_now(kind), kind == "controller" and color_is_default(kind))
+
+const BEAM_LENGTHS := ["Standard", "Adaptive"]
+
+func cycle_beam_length():
+	main.settings.beam_length = (main.settings.beam_length + 1) % BEAM_LENGTHS.size()
+	apply_beam_look()
+	_save_setting(main._ui_beam_length_btn, BEAM_LENGTHS[main.settings.beam_length])
+
+## Puts the saved Controller Color on SteamVR's controller models.
+func apply_controller_color() -> void:
+	# Alpha 0: Default (SteamVR's own look, no tint).
+	var c: Color = Color(0, 0, 0, 0) if color_is_default("controller") else color_now("controller")
+	main.set_controller_model_finish(clampi(main.settings.controller_finish, 0, CONTROLLER_FINISHES.size() - 1))
+	main.set_controller_model_color(c)
+	if main.ui_controller and main._ui_controller_finish_btn:
+		main.ui_controller.update_option_btn(main._ui_controller_finish_btn, CONTROLLER_FINISHES[clampi(main.settings.controller_finish, 0, CONTROLLER_FINISHES.size() - 1)])
+	if main.ui_controller and main._ui_controller_color_btn:
+		main.ui_controller.update_option_btn(main._ui_controller_color_btn, controller_color_label())
+
+## Puts the saved Cursor Color on every cursor (layers, screens, 3D scene).
+func apply_cursor_color() -> void:
+	var i := clampi(main.settings.cursor_color, 0, main.ambient_colors.size() - 1)
+	var c: Color = color_from(main.settings, main.ambient_colors, "cursor")
+	main.composition_pointers.set_tint(c)
+	for cursor in [main.pointer_cursor, main.left_comp_cursor]:
+		if cursor:
+			PcCursorShapes.paint_scene(cursor)
+	if main.ui_controller and main._ui_cursor_color_btn:
+		main.ui_controller.update_option_btn(main._ui_cursor_color_btn, main.ambient_color_labels[i])
+
+## Puts the saved beam look on both beams and the three buttons, and the
+## saved Cursor Color on the cursors.
+func apply_beam_look() -> void:
+	apply_cursor_color()
+	apply_controller_color()
+	var s = main.settings
+	var start: float = s.beam_fade_pct / 100.0
+	var c: Color = color_from(s, main.ambient_colors, "beam")
+	main.composition_controller_rays.set_look(start, s.beam_style, c, s.beam_length == 1)
+	if main.scene_laser_material:
+		main.scene_laser_material.albedo_texture = CompositionControllerRays.scene_gradient(start, s.beam_style, c)
+	if main.ui_controller:
+		main.ui_controller.set_slider_value(main._ui_beam_fade_btn, beam_fade_to_slider(s.beam_fade_pct), "%d%%" % s.beam_fade_pct)
+		main.ui_controller.update_option_btn(main._ui_beam_style_btn, CompositionControllerRays.STYLES[clampi(s.beam_style, 0, 2)])
+		main.ui_controller.update_option_btn(main._ui_beam_color_btn, main.ambient_color_labels[clampi(s.beam_color, 0, main.ambient_color_labels.size() - 1)])
+		main.ui_controller.update_option_btn(main._ui_beam_length_btn, BEAM_LENGTHS[clampi(s.beam_length, 0, 1)])
+	refresh_color_sliders()
+
 func toggle_flat_screen_mode():
 	main.settings.frame_flat_3d = not main.settings.frame_flat_3d
 	_save_setting(main._ui_flat_mode_btn, "3D Scene" if main.settings.frame_flat_3d else "Layer")
 	if main.comp and main.comp.in_use:
 		main.comp.switch_to_comp_layer()
 
+## In passthrough: PT Fade shows the chosen Background over the room
+## when it is a sky; with Black (or Ash, Snow, Data for now) the fade is black.
+## Steam Frame: the chosen Background over the room with Passthrough on, at
+## the PT Fade strength: Night Sky and Clear Night, and Ash, Snow and Data. Black, or PT Fade at 0, shows none.
+func update_sky_in_passthrough() -> void:
+	var on: bool = main.settings.passthrough_enabled and main.device_is_steam_frame and main.settings.passthrough_fade_pct > 0
+	var fade: float = main.settings.passthrough_fade_pct / 100.0
+	sync_artemis_version(main.settings.background_mode)
+	var mode: int = shown_background(main.settings.background_mode)
+	# Another background chosen while over the room: the sky's layers go.
+	if main.get("sky_layers") and mode != main.ARTEMIS_LAYERS_MODE and main.settings.passthrough_enabled:
+		main.sky_layers.hide_layers()
+	# "Artemis (layers)" over the room: the layers add the sky's light at PT Fade's strength (almost no opacity), and
+	# Nightfall's background dims the room by PT Fade everywhere
+	# (PassthroughFade), the patch under the feet included.
+	if main.get("sky_layers") and mode == main.ARTEMIS_LAYERS_MODE and main.settings.passthrough_enabled:
+		if on and not _screen_drawn_in_scene() and curved_layers_offered():
+			main.sky_layers.set_fade(fade, true)
+			main.sky_layers.show_layers(main.xr_origin)
+			# The patch overhead is a layer too; the sphere stays hidden.
+			if main.night_sky:
+				main.night_sky.hide_sky()
+			return
+		else:
+			main.sky_layers.hide_layers()
+	# Passthrough off with Artemis drawn as layers: apply_background() has
+	# just set the sky sphere to the patch overhead only. Putting it back to
+	# the whole sky here would draw the whole sky in the 3D scene over the
+	# layer (the picture brighter, the stars doubled).
+	if main.get("sky_layers") and mode == main.ARTEMIS_LAYERS_MODE \
+			and not main.settings.passthrough_enabled and main.sky_layers.is_shown():
+		return
+	if main.night_sky:
+		main.night_sky.overhead_from_deg = -1.0
+		var sky: int = main.sky_variant(mode)
+		# "Artemis (layers)" not drawn as layers (no curved layers, or
+		# the screen in the 3D scene): over the room the normal way too.
+		if mode == main.ARTEMIS_LAYERS_MODE:
+			sky = NightSky.READY_ARTEMIS_SCHLUTER
+		if on and sky >= 0:
+			main.night_sky.set_see_through(fade)
+			main.night_sky.show_sky(sky)
+		elif main.settings.passthrough_enabled:
+			main.night_sky.hide_sky()
+			main.night_sky.set_see_through(-1.0)
+		else:
+			main.night_sky.set_see_through(-1.0)
+	if main.bg_manager == null or not main.settings.passthrough_enabled:
+		return
+	var idx: int = mode - 1
+	for i in range(main.bg_names.size()):
+		var bg = main.get_node_or_null(main.bg_names[i])
+		if bg == null:
+			continue
+		var show: bool = on and i == idx
+		if bg.visible != show:
+			bg.visible = show
+			bg.emitting = show
+	main.bg_manager.set_over_room(fade if on and idx >= 0 and idx < main.bg_names.size() else -1.0)
+
+## Advanced Settings > Controllers & Cursor > Controllers in Front.
+func toggle_controllers_in_front():
+	main.settings.controllers_in_front = not main.settings.controllers_in_front
+	_save_setting(main._ui_controllers_front_btn, "On" if main.settings.controllers_in_front else "Off")
+
+## Advanced Settings > Controllers & Cursor > Resting Circles.
+func toggle_rest_circles():
+	main.settings.rest_circles = not main.settings.rest_circles
+	_save_setting(main._ui_rest_circles_btn, "On" if main.settings.rest_circles else "Off")
+
+## Screen Res: Full or Auto (EyeResolution, which applies it within half a second).
+func toggle_eye_resolution():
+	main.settings.eye_resolution_auto = not main.settings.eye_resolution_auto
+	_save_setting(main._ui_eye_res_btn, eye_resolution_label())
+
+func eye_resolution_label() -> String:
+	return "Auto" if main.settings.eye_resolution_auto else "Full"
+
 func toggle_icon_backdrop():
 	main.settings.icon_backdrop = not main.settings.icon_backdrop
 	_save_setting(main._ui_icon_backdrop_btn, "On" if main.settings.icon_backdrop else "Off")
 	for screen in main.screens:
 		main.screen_shortcuts.refresh_visuals(screen)
+
+## Steam Frame: Advanced Settings > Screen > Grab Bar.
+const BAR_SHOW_LABELS: Array[String] = ["Auto-Hide", "Bar Shown", "Bar and Icons"]
+func toggle_bar_autohide():
+	main.settings.frame_bar_show = (main.settings.frame_bar_show + 1) % BAR_SHOW_LABELS.size()
+	_save_setting(main._ui_bar_hide_btn, BAR_SHOW_LABELS[main.settings.frame_bar_show])
+	for screen in main.screens:
+		main.screen_shortcuts.refresh_visuals(screen)
+
+## Steam Frame: Advanced Settings > Game Mode Ray.
+func toggle_pad_ray():
+	main.settings.frame_pad_hides_ray = not main.settings.frame_pad_hides_ray
+	_save_setting(main._ui_pad_ray_btn, "Hidden" if main.settings.frame_pad_hides_ray else "Shown")
+
+## Steam Frame: Advanced Settings > Game Mode > Gamepad Icon.
+func toggle_pad_icon():
+	main.settings.frame_pad_icon_always = not main.settings.frame_pad_icon_always
+	_save_setting(main._ui_pad_icon_btn, "Always Shown" if main.settings.frame_pad_icon_always else "Auto-Hide")
+	for screen in main.screens:
+		main.screen_shortcuts.refresh_visuals(screen)
+
+## Steam Frame: Advanced Settings > Game Mode > Stick Click Shortcut.
+func toggle_pad_sticks():
+	main.settings.frame_pad_stick_shortcut = not main.settings.frame_pad_stick_shortcut
+	_save_setting(main._ui_pad_sticks_btn, "On" if main.settings.frame_pad_stick_shortcut else "Off")
+
+## Whether the pointer ray is drawn now: Pointer Ray's choice, less the time
+## a Game Controller mode is on with Game Mode Ray: Hidden. The menu being
+## open doesn't bring it back: the cursor on the menu is enough to point
+## with, and a controller that loses tracking would sweep its ray across the
+## screen. (`menu_open` is
+## kept for the callers.)
+static func ray_shown(pointer_ray: bool, pad_hides: bool, pad_mode_on: bool, _menu_open: bool) -> bool:
+	return pointer_ray and not (pad_hides and pad_mode_on)
+
+func pointer_ray_shown() -> bool:
+	var mapper = main.controller_mapper
+	return ray_shown(main.settings.show_pointer_ray,
+		main.device_is_steam_frame and main.settings.frame_pad_hides_ray,
+		mapper != null and mapper.is_active() and mapper.is_gamepad_mode(), main.ui_visible)
 
 func toggle_pointer_ray():
 	main.settings.show_pointer_ray = not main.settings.show_pointer_ray
@@ -3066,6 +4749,7 @@ func cursor_follow_label() -> String:
 
 # The menu button: Off -> Standard -> Capacitive Touch -> Off.
 func cycle_cursor_follow():
+	main.settings.frame_cursor_by_host = false
 	if not main.settings.cursor_follow:
 		main.settings.cursor_follow = true
 		main.settings.sleep_when_put_down = false
@@ -3077,6 +4761,7 @@ func cycle_cursor_follow():
 
 # The Buttons tab action: on and off, keeping the kind of following.
 func toggle_cursor_follow():
+	main.settings.frame_cursor_by_host = false
 	main.settings.cursor_follow = not main.settings.cursor_follow
 	_cursor_follow_changed()
 
@@ -3084,6 +4769,16 @@ func _cursor_follow_changed() -> void:
 	_save_setting(main._ui_cursor_follow_btn, cursor_follow_label())
 	main._log("[CURSOR] follow %s (let go when put down: %s)" % [cursor_follow_label().to_lower(),
 		"on" if main.settings.sleep_when_put_down else "off"])
+
+## Advanced Settings > Touch VR Cursor (AppSettings.put_down_pointer).
+const PUT_DOWN_LABELS := ["Hide", "Dim", "Stay Active"]
+func put_down_label() -> String:
+	return PUT_DOWN_LABELS[clampi(main.settings.put_down_pointer, 0, 2)]
+
+func toggle_put_down_pointer():
+	main.settings.put_down_pointer = (main.settings.put_down_pointer + 1) % 3
+	_save_setting(main._ui_put_down_btn, put_down_label())
+	main._log("[TOUCH] Touch VR Cursor: %s" % put_down_label())
 
 const GAMEPAD_LAYOUT_LABELS := ["Standard", "Swapped", "Custom"]
 
@@ -3257,11 +4952,10 @@ func _clear_staged_preset_if_mismatched():
 
 # Call whenever the Monitors tab is opened, so its dropdowns reflect what's
 # actually live rather than whatever was last staged in a previous visit.
-# (Nothing called this until Steam Frame build 7z, in upstream 0.9.0 either:
-# the counts began at 0 in every app run, so with a virtual screen saved for
-# the host, setting Virtual to 0 and pressing Apply looked like no change. The
-# screen went from the headset, the host was never told, and the next stream
-# asked for it again: a second screen at every reconnect, 2026-11-16.)
+# (Upstream 0.9.0 doesn't call it: the counts begin at 0 in every app run, so
+# with a virtual screen saved for the host, setting Virtual to 0 and pressing
+# Apply looks like no change; the screen goes from the headset, the host is
+# never told, and the next stream asks for it again.)
 func sync_staged_from_current_layout():
 	# An Apply is waiting for its new stream: the layout is still the old one,
 	# and what is staged is what that stream was asked for.
@@ -3525,9 +5219,8 @@ func reflow_grid_screens():
 ##
 ## `keep_live_virtual`: the number of virtual monitors is unchanged, so the
 ## host's own virtual displays already in the stream (`live`) stay. This Apply
-## then only changes where the screens sit (a layout picture). Before 6q they
-## were stripped as well: picking a layout made every virtual screen vanish,
-## and only changing their number brought them back (seen on the Frame, 6p).
+## then only changes where the screens sit (a layout picture); stripping them
+## as well would make every virtual screen vanish when a layout is picked.
 static func layout_without_placeholders(target: ScreenLayout, live: ScreenLayout, keep_live_virtual: bool) -> ScreenLayout:
 	var result := ScreenLayout.new()
 	result.version = target.version

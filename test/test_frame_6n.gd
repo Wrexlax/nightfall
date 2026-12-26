@@ -34,15 +34,12 @@ func _pinned_or_following() -> void:
 func _saved() -> void:
 	assert(AppSettings.new().frame_layer_match_stream, "Stream Size unless Full is chosen (6o)")
 	assert(VRScreen.sf_match_stream, "what holds before the settings are read matches that default")
-	var settings := AppSettings.new()
-	settings.frame_layer_match_stream = false
+	# 9w: the option is gone; a saved "Full" is no longer read.
 	var config := ConfigFile.new()
-	SettingsPersistence.write_app(config, settings)
-	assert(config.get_value("display", "frame_layer_match_stream") == false)
+	config.set_value("display", "frame_layer_match_stream", false)
 	var loaded := AppSettings.new()
 	SettingsPersistence.read_app(config, loaded, true, [])
-	assert(not loaded.frame_layer_match_stream)
-	assert(SettingsPersistence.read_app(ConfigFile.new(), loaded, true, []) != null and loaded.frame_layer_match_stream, "nothing saved: Stream Size")
+	assert(loaded.frame_layer_match_stream, "always Stream Size")
 
 func _init() -> void:
 	_saved()

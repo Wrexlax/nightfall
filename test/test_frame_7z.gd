@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Steam Frame 7z: the AI 3D page's note and Stream Link's tooltip, on the
+# Steam Frame 7z: the AI 3D page's note and Stream Connection's tooltip, on the
 # real UIController with stand-ins for everything it asks.
 
 class FakeHost:
@@ -56,7 +56,7 @@ class FakeMain:
 # Every tooltip the Frame's menu shows, in every language, fits the tooltip
 # bar's two lines (what doesn't is cut off with an ellipsis). The menu's own
 # tooltips are checked by test_localization; this also covers the ones set in
-# code for each choice (Stream Link, the depth model, Head Lock).
+# code for each choice (Stream Connection, the depth model, Head Lock).
 func _tooltips_fit() -> void:
 	var source: Array = JSON.parse_string(FileAccess.get_file_as_string("res://steam-frame/i18n/source.json"))
 	var width := float(UIController.TOOLTIP_VIEWPORT_SIZE.x - 48)
@@ -91,7 +91,7 @@ func _init() -> void:
 	note.visible = false
 	ui._tab_ai3d.add_child(note)
 	var btn := Button.new()
-	ui._init_option_text(btn, "Stream Link", "Multi-Link")
+	ui._init_option_text(btn, "Stream Connection", "Multi-Link")
 	m._ui_second_link_btn = btn
 	var lock := Button.new()
 	ui._init_option_text(lock, "Head Lock", "Off")

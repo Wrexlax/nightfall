@@ -45,6 +45,26 @@ const FrameDepthEngine::ModelSpec MODELS[FrameDepthEngine::MODEL_COUNT] = {
     { "zipdepth-512", "ZipDepth 512x288", "zipdepth_512x288_fp16.tflite", 512, 288, true, false },
     { "zipdepth-256", "ZipDepth 256 (8-bit)", "zipdepth_256_int8dr.tflite", 256, 256, true, false },
     { "edgepad-512-gpu", "EdgePad 512x288 on the graphics chip", "zipdepth_wide_512x288", 512, 288, true, true },
+    // The original Nightfall's own exports for its Quest app, published in
+    // tB0nE/nightfall's release edgepad-models-2026-10-08 (MIT), run here on
+    // the processor like the first two.
+    // Same input and output, except that the widescreen file gives its map
+    // packed: half the width and height, four channels (see unpacked below).
+    // The two square ones are its 8-bit-weight exports for XNNPACK.
+    { "edgepad-512", "EdgePad 512x288", "zipdepth-wide-512x288-edgepad-gpu.tflite", 512, 288, true, false },
+    { "edgepad-256", "EdgePad 256 (8-bit)", "zipdepth-base-256-cpu.tflite", 256, 256, true, false },
+    { "edgepad-384", "EdgePad 384 (8-bit)", "zipdepth-base-384-cpu.tflite", 384, 384, true, false },
+    // The same network at three more sizes on the graphics
+    // chip, so a size and a chip can be chosen apart. The square ones are
+    // one set of weights (the standard ZipDepth checkpoint) with a
+    // description for each size: the 256's files are in the original
+    // Nightfall's Linux Meteor package, and its weights are, byte for byte,
+    // the 384's as converted from that project's zipdepth_edgepad_384.onnx
+    // with its own meteor/models/convert_ncnn.py. The wide 672's weights
+    // are, byte for byte, the wide 512's above.
+    { "edgepad-256-gpu", "EdgePad 256 on the graphics chip", "zipdepth_edgepad_256", 256, 256, true, true, "zipdepth_edgepad_384" },
+    { "edgepad-384-gpu", "EdgePad 384 on the graphics chip", "zipdepth_edgepad_384", 384, 384, true, true },
+    { "edgepad-672-gpu", "EdgePad 672x384 on the graphics chip", "zipdepth_wide_672x384", 672, 384, true, true, "zipdepth_wide_512x288" },
 };
 
 // The smoothing the other engines use (DepthEstimator.java, MidasDepthEngine),
@@ -56,9 +76,8 @@ constexpr float DEPTH_TAU_SECONDS = 0.158f;
 
 constexpr int WARMUP_RUNS = 2;
 // How far the model's threads stand back for the rest of the app (0 normal,
-// 19 the most). In 6x they ran at 0, flat out: voice typing took 2.6 times as
-// long as without (0.91 against 0.35 of the speech's length) and the longest
-// frame each second went from 12-18 ms to 22-28.
+// 19 the most). At 0, flat out, they make voice typing take more than twice
+// as long and lengthen the slowest frames.
 constexpr int DEPTH_NICE = 10;
 // Samples taken each way under one output pixel when shrinking: enough to
 // keep thin lines from flickering in and out, cheap enough for the decoder's
@@ -152,6 +171,12 @@ struct ProcessorModel : FrameDepthEngine::Loaded {
     TfLiteInterpreter *interpreter = nullptr;
     TfLiteTensor *input = nullptr;
     const TfLiteTensor *output = nullptr;
+    // A packed output (EdgePad's exports for a graphics delegate): each pixel
+    // of a map half the width and height holds a 2x2 block of the full map in
+    // its four channels (top left, top right, bottom left, bottom right),
+    // before the final clamp at zero. Unpacked into this after every run.
+    bool packed = false;
+    std::vector<float> unpacked;
 
     ~ProcessorModel() override {
         if (interpreter) TfLiteInterpreterDelete(interpreter);
@@ -188,8 +213,16 @@ struct ProcessorModel : FrameDepthEngine::Loaded {
         height = TfLiteTensorDim(input, 1);
         width = TfLiteTensorDim(input, 2);
         if (width != spec.width || height != spec.height) return std::string(spec.file) + " is not the size expected of it";
-        if (!holds_floats(output, (size_t)width * height)) return "the model's output is not a depth map the size of its input";
-        where = std::to_string(threads) + " threads, " + (spec.half_precision ? "half-precision" : "full-precision") + " arithmetic";
+        if (holds_floats(output, (size_t)width * height) && TfLiteTensorNumDims(output) == 4
+                && TfLiteTensorDim(output, 3) == 4 && TfLiteTensorDim(output, 1) * 2 == height
+                && TfLiteTensorDim(output, 2) * 2 == width) {
+            packed = true;
+            unpacked.resize((size_t)width * height);
+        } else if (!holds_floats(output, (size_t)width * height)) {
+            return "the model's output is not a depth map the size of its input";
+        }
+        where = std::to_string(threads) + " threads, " + (spec.half_precision ? "half-precision" : "full-precision") + " arithmetic"
+                + (packed ? ", packed output" : "");
         return "";
     }
 
@@ -201,7 +234,21 @@ struct ProcessorModel : FrameDepthEngine::Loaded {
             *why = t_model_error;
             return nullptr;
         }
-        return (const float *)TfLiteTensorData(output);
+        const float *out = (const float *)TfLiteTensorData(output);
+        if (!packed) return out;
+        const int half_w = width / 2, half_h = height / 2;
+        for (int y = 0; y < half_h; y++) {
+            float *top = unpacked.data() + (size_t)(2 * y) * width;
+            float *bottom = top + width;
+            const float *block = out + (size_t)y * half_w * 4;
+            for (int x = 0; x < half_w; x++, block += 4) {
+                top[2 * x] = block[0] > 0.0f ? block[0] : 0.0f;
+                top[2 * x + 1] = block[1] > 0.0f ? block[1] : 0.0f;
+                bottom[2 * x] = block[2] > 0.0f ? block[2] : 0.0f;
+                bottom[2 * x + 1] = block[3] > 0.0f ? block[3] : 0.0f;
+            }
+        }
+        return unpacked.data();
     }
 };
 
@@ -234,7 +281,8 @@ struct GraphicsModel : FrameDepthEngine::Loaded {
         net.opt.num_threads = 1;
         if (graphics) net.set_vulkan_device(ncnn::get_default_gpu_index());
         if (net.load_param((base + ".ncnn.param").c_str()) != 0) return "the model's description is missing or unreadable (" + base + ".ncnn.param)";
-        if (net.load_model((base + ".ncnn.bin").c_str()) != 0) return "the model's weights are missing or unreadable (" + base + ".ncnn.bin)";
+        const std::string weights = model_dir + "/" + (spec.weights != nullptr ? spec.weights : spec.file) + ".ncnn.bin";
+        if (net.load_model(weights.c_str()) != 0) return "the model's weights are missing or unreadable (" + weights + ")";
         width = spec.width;
         height = spec.height;
         input.create(width, height, 3);
@@ -295,7 +343,10 @@ bool FrameDepthEngine::model_present(int model_index) const {
     const ModelSpec &spec = MODELS[model_index];
     if (spec.graphics && !graphics_engine_built()) return false;
     const std::string path = model_dir_ + "/" + spec.file + (spec.graphics ? ".ncnn.param" : "");
-    return access(path.c_str(), R_OK) == 0;
+    if (access(path.c_str(), R_OK) != 0) return false;
+    if (!spec.graphics) return true;
+    const std::string weights = model_dir_ + "/" + (spec.weights != nullptr ? spec.weights : spec.file) + ".ncnn.bin";
+    return access(weights.c_str(), R_OK) == 0;
 }
 
 struct FrameDepthEngine::Smoothing {
@@ -370,8 +421,8 @@ void FrameDepthEngine::set_status(const std::string &status) {
 
 // The chosen model's size, not the size of whichever is still in memory: the
 // app sizes its depth texture by this the moment it switches models, before
-// the new one has loaded. (6x answered with the loaded model's size; after a
-// switch the app then waited for maps of the old size and showed none.)
+// the new one has loaded. (With the loaded model's size, after a switch the
+// app would wait for maps of the old size and show none.)
 int FrameDepthEngine::get_model_width() const {
     return model_spec(wanted_model_.load()).width;
 }

@@ -44,7 +44,7 @@ const ZSTD_LEVEL: i32 = 1;
 const STREAM_WAIT: Duration = Duration::from_secs(5);
 
 pub fn start(port: u16, depth: Arc<Depth>, key: Arc<MeteorKey>, allowed: Arc<dyn Fn(IpAddr) -> bool + Send + Sync>) -> Option<u16> {
-    let listener = match crate::net::tcp_listener_std(port).or_else(|_| TcpListener::bind(("0.0.0.0", port))) {
+    let listener = match crate::net::tcp_listener_std(port).or_else(|_| TcpListener::bind((crate::net::ANY, port))) {
         Ok(listener) => listener,
         Err(err) => {
             log::warn!("Can't listen on depth port {port} ({err}); host depth won't reach clients");
@@ -120,8 +120,8 @@ fn serve(mut stream: TcpStream, peer: SocketAddr, depth: &Depth, key: &MeteorKey
         last_seq = map.seq;
         // Only this client's own video (or anyone's, for a local test client).
         // A client's second connection, over its second link, comes from another
-        // address than its video does: it gets the same maps (0.9.0-sf10 let that
-        // connection in and then sent it nothing, because of this test).
+        // address than its video does: it gets the same maps (without this, it
+        // would be let in and then sent nothing).
         if !(ip.is_loopback() || for_this_client(map.client, ip, crate::proxy::first_ip_of(ip, crate::proxy::now_ms()))) {
             continue;
         }

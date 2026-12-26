@@ -28,6 +28,16 @@ String NightfallConfigManager::get_config_path() const {
     return config_path;
 }
 
+// This headset's private key is in the config (and clientkey.pem beside
+// it): readable by this user only. Follows every write. No-op on Android, where the app's folder is already private.
+static void keep_private(const String &path) {
+#ifndef __ANDROID__
+    if (FileAccess::file_exists(path)) {
+        FileAccess::set_unix_permissions(path, 0600);
+    }
+#endif
+}
+
 void NightfallConfigManager::load_config() {
     String dir = config_path.get_base_dir();
     Ref<DirAccess> da = DirAccess::open("user://");
@@ -39,12 +49,14 @@ void NightfallConfigManager::load_config() {
         NF_LOG("NightfallConfig", "Config load failed, creating new config at %s", config_path.utf8().get_data());
         save_config();
     }
+    keep_private(config_path);
     _remove_duplicate_hosts();
     _check_and_create_certs();
 }
 
 void NightfallConfigManager::save_config() {
     config->save(config_path);
+    keep_private(config_path);
 }
 
 void NightfallConfigManager::_check_and_create_certs() {
@@ -101,6 +113,7 @@ Dictionary NightfallConfigManager::get_client_cert_paths() {
                 f->store_string(content);
             }
         }
+        keep_private(path);
     };
 
     sync_file(cert_path, keys["certificate"]);

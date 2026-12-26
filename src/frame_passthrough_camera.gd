@@ -6,13 +6,13 @@ extends RefCounted
 ## The headset's own passthrough is black-and-white. A colour camera add-on
 ## (Arcturus Vision is the first) plugs into the expansion port and takes
 ## passthrough over, and with it a frame Nightfall delivers late shows as a
-## hitch when the head turns (7a and 7b logs), so Nightfall keeps to a display
+## hitch when the head turns, so Nightfall keeps to a display
 ## rate it can hold while such a camera is fitted and passthrough is on.
 ##
 ## The system lists every camera sensor by its chip's name ("og01a1b 4-0060":
 ## chip, then where it is wired). The headset's own are the two kinds named
-## here; any other sensor is an add-on. Read on one headset (7b log, which
-## showed "arcimx616" beside them): if Valve fits other sensors one day, this
+## here; any other sensor is an add-on (Arcturus Vision shows as
+## "arcimx616"). If Valve fits other sensors one day, this
 ## would take them for an add-on, and the Advanced option switches the limit
 ## off.
 
@@ -42,7 +42,7 @@ static func addons_among(device_names: PackedStringArray) -> PackedStringArray:
 ## Which camera is running shows in each sensor's power state: "active"
 ## while it runs. The add-on's sensors go to "suspended" when its app hands
 ## over to the headset's own cameras in the dark, and back again in the light
-## (7c log: within 20 seconds of each change, both ways, three times). The
+## (within about 20 seconds of each change). The
 ## headset's own sensors read "active" either way, so they say nothing.
 const RUNNING := "active"
 

@@ -132,19 +132,19 @@ var shortcut_backdrop: MeshInstance3D = null
 # controls, indexed like corner_handles (top-left/top-right/bottom-left/bottom-right).
 # CompositionScreenControls mirrors hover/click alpha onto comp_corner_rects.
 var comp_corner_layer: Node3D = null
+## A flat (quad) controls layer for a flat Layer screen, sharing
+## comp_corner_viewport; the cylinder above serves curved screens.
+var comp_controls_quad: Node3D = null
 var comp_corner_viewport: SubViewport = null
 var comp_corner_rects: Array = []
 var comp_layer: Node3D = null
-# Steam Frame: the flat screen's layer pictures are 4K whatever the stream's
-# size (the picture is stretched to the layer, which is sized from mesh_size,
-# so the stream's aspect ratio is preserved). The size was pinned in the
-# Android build, where resizing a SubViewport that backs a layer crashed the
-# GL thread. With AI 3D that is two 4K pictures redrawn every frame: 6.3 ms
-# at 144 Hz for a 1080p stream (6m log), against 1.2 ms without.
-# `sf_match_stream` (Picture > Flat Screen Detail: Stream Size) lets the
-# pictures follow the stream's size as they do on Quest: 1.0 ms and a steady
-# 144 in the 6n log, with no difference that could be seen. It is the default
-# from 6o; Full keeps the 4K pictures for comparison. The value here is what
+# Steam Frame: the flat screen's layer pictures follow the stream's size, as
+# on Quest (`sf_match_stream`, Picture > Flat Screen Detail: Stream Size, the
+# default). Full keeps them at 4K whatever the stream's size (the picture is
+# stretched to the layer, which is sized from mesh_size, so the aspect ratio
+# is preserved); with AI 3D that is two 4K pictures redrawn every frame, for
+# no visible gain. The size was pinned in the Android build, where resizing a
+# SubViewport that backs a layer crashed the GL thread. The value here is what
 # holds until the saved settings are read, which is after the first layers
 # are made, so it matches the setting's default.
 const SF_COMP_BASE_SIZE := Vector2i(3840, 2160)
@@ -159,6 +159,16 @@ var comp_base_size: Vector2i = Vector2i(1920, 1080):
 			comp_base_size = SF_COMP_BASE_SIZE
 		else:
 			comp_base_size = v
+## Fraction of comp_base_size the layer pictures are drawn at (Screen Res:
+## EyeResolution lowers it while the screen covers fewer display pixels).
+var comp_render_scale: float = 1.0
+
+## The size the layer pictures draw the stream at (without the bezel).
+func comp_render_size() -> Vector2i:
+	if comp_render_scale >= 0.999:
+		return comp_base_size
+	return Vector2i(maxi(1, roundi(comp_base_size.x * comp_render_scale)),
+		maxi(1, roundi(comp_base_size.y * comp_render_scale)))
 var _original_mat: Material = null
 
 var _comp_cyl_center := Vector3.ZERO
@@ -561,8 +571,7 @@ func resize_to_aspect(w: int, h: int):
 
 # The widest a screen may be for how far away it is. With no upper limit a
 # corner drag could make it tens of metres wide; its corners, grab bar and
-# icons then sit far outside the view and nothing could shrink it again
-# (2026-11-14: 42.5 m wide at 6 m, also after restarting).
+# icons then sit far outside the view and nothing could shrink it again.
 const MIN_WIDTH := 0.6
 const MAX_WIDTH_PER_METRE := 3.0
 

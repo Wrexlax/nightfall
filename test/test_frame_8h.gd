@@ -97,6 +97,8 @@ func _initialize() -> void:
 			if kd.get("panel", -1) != i:
 				continue
 			var btn: Button = kd["btn"]
+			if kd.get("win", "default") != "default":
+				continue # not shown together with these; test_custom_macros has them
 			var rect := Rect2(btn.position, btn.size)
 			assert(below.grow(0.5).encloses(rect), "%s: outside the panel" % kd["l"])
 			for other in rects:

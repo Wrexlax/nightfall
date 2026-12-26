@@ -3,11 +3,11 @@ extends RefCounted
 
 ## Steam Frame: what the headset's own network link looks like, for the log.
 ##
-## Why: on 2026-11-15 two streams ended because nothing passed between the
-## headset and the PC for minutes, while both were running. Nightfall's log
-## and the PC's could show that it happened but not where: the headset's
-## Wi-Fi, the access point, or the PC's side. These lines answer that the next
-## time, from what the headset's system already keeps:
+## Why: a stream can end because nothing passes between the headset and the
+## PC for minutes while both are running. Nightfall's log and the PC's can
+## show that it happened but not where: the headset's Wi-Fi, the access point,
+## or the PC's side. These lines answer that, from what the headset's system
+## already keeps:
 ##
 ## - is the Wi-Fi link up, and how strong is the signal;
 ## - how many packets arrive and leave each second. A home network always
@@ -23,14 +23,13 @@ extends RefCounted
 ## router's, not an access point's. Addresses are read to pick the right lines
 ## out of the system's tables and go no further.
 ##
-## Two more things since 7w:
+## Two more things:
 ##
-## - while a stream's picture has stopped, a line every second. Every roam
-##   of the Wi-Fi from one access point to another has so far ended with
-##   some nine seconds of nothing, the stream given up, and a new stream that
-##   worked at once (2026-11-16 logs). A line a minute could not say whether
-##   the Wi-Fi was dead until then or had been back for a while with the old
-##   stream failing to pick up; a line a second can.
+## - while a stream's picture has stopped, a line every second. A roam of the
+##   Wi-Fi from one access point to another can leave several seconds of
+##   nothing; a line a minute could not say whether the Wi-Fi was dead until
+##   then or had been back for a while with the old stream failing to pick
+##   up; a line a second can.
 ## - the wireless adapter's own link. The headset is the access point there
 ##   and the PC's adapter the device that joins, so the headset has the
 ##   figures: signal, speed, packets retried and given up on. (The adapter's
@@ -47,7 +46,7 @@ const QUIET_SECONDS := 60.0
 const TROUBLE_SECONDS := 5.0
 ## The access point is asked about (a short program run) this often in trouble.
 const LINK_DETAILS_SECONDS := 30.0
-## Trouble that lasts longer than this is somebody having gone to bed.
+## Trouble that lasts longer than this is a headset left alone.
 const TROUBLE_MAX_SECONDS := 900.0
 ## The picture counts as stopped in a second with no more frames than this
 ## (a stream is 72 to 144 a second; a frame or two can straggle in).
@@ -124,6 +123,150 @@ static func neighbour_state(ip: String, neighbours_text: String) -> String:
 			return "answered" if (cells[2].hex_to_int() & 0x2) != 0 else "no answer"
 	return "not looked for"
 
+## The nodes (access points) of the network the headset is on, from
+## `nmcli -t -f IN-USE,BSSID,SSID,FREQ,SIGNAL device wifi list`: an Array of
+## { "in_use", "bssid", "ssid", "mhz", "signal" } (signal on NetworkManager's
+## 0-100 scale), only rows with the in-use row's network name; [] when no row
+## is in use. Addresses and names are kept only to ask for a move; the log
+## never shows them (describe_nodes()).
+static func wifi_nodes(nmcli_text: String) -> Array:
+	var rows := []
+	var in_use_ssid := ""
+	var found := false
+	for raw in nmcli_text.split("\n", false):
+		var cells := _terse_cells(raw.strip_edges(false, true))
+		if cells.size() < 5:
+			continue
+		var row := {"in_use": cells[0].strip_edges() == "*", "bssid": cells[1], "ssid": cells[2],
+			"mhz": cells[3].strip_edges().split(" ", false)[0].to_int() if not cells[3].strip_edges().is_empty() else 0,
+			"signal": cells[4].strip_edges().to_int()}
+		rows.append(row)
+		if row["in_use"] and not found:
+			found = true
+			in_use_ssid = row["ssid"]
+	if not found or in_use_ssid.is_empty():
+		return []
+	var nodes := []
+	for row in rows:
+		if row["ssid"] == in_use_ssid:
+			nodes.append(row)
+	return nodes
+
+## nmcli's terse fields: split on ":", with "\:" and "\\" for those characters.
+static func _terse_cells(line: String) -> PackedStringArray:
+	var cells := PackedStringArray()
+	var cell := ""
+	var i := 0
+	while i < line.length():
+		var ch := line[i]
+		if ch == "\\" and i + 1 < line.length():
+			cell += line[i + 1]
+			i += 2
+			continue
+		if ch == ":":
+			cells.append(cell)
+			cell = ""
+		else:
+			cell += ch
+		i += 1
+	cells.append(cell)
+	return cells
+
+## The node to move to: the strongest other node in the same band as the one
+## in use, if it is at least `margin` stronger (NetworkManager's scale); {}
+## otherwise.
+static func stronger_node(nodes: Array, margin: int) -> Dictionary:
+	var current := {}
+	for node in nodes:
+		if node["in_use"]:
+			current = node
+	if current.is_empty():
+		return {}
+	var best := {}
+	for node in nodes:
+		if node["in_use"] or node["bssid"] == current["bssid"]:
+			continue
+		if (int(node["mhz"]) >= 5000) != (int(current["mhz"]) >= 5000):
+			continue
+		if best.is_empty() or int(node["signal"]) > int(best["signal"]):
+			best = node
+	if best.is_empty() or int(best["signal"]) < int(current["signal"]) + margin:
+		return {}
+	return best
+
+## The nodes of the network in use that the system hears by itself, from
+## `iw dev <iface> scan dump` (asks for no scan): an Array of { "in_use",
+## "bssid", "mhz", "dbm", "age_ms" }; [] when the node in use isn't there.
+static func heard_nodes(iw_text: String) -> Array:
+	var rows := []
+	var ssid := ""
+	for block in ("\n" + iw_text).split("\nBSS ", false):
+		var row := {"in_use": block.get_slice("\n", 0).contains("associated"), "bssid": block.left(17).to_lower(), "ssid": "", "mhz": 0, "dbm": 0, "age_ms": -1}
+		for raw in block.split("\n").slice(1):
+			var line := raw.strip_edges()
+			if line.begins_with("freq:"):
+				row["mhz"] = int(line.trim_prefix("freq:").strip_edges().to_float())
+			elif line.begins_with("signal:"):
+				row["dbm"] = roundi(line.trim_prefix("signal:").strip_edges().to_float())
+			elif line.begins_with("last seen:") and line.contains("ms ago"):
+				row["age_ms"] = line.trim_prefix("last seen:").strip_edges().to_int()
+			elif raw.begins_with("\tSSID: ") and row["ssid"] == "":
+				row["ssid"] = raw.trim_prefix("\tSSID: ")
+		rows.append(row)
+		if row["in_use"]:
+			ssid = row["ssid"]
+	return [] if ssid.is_empty() else rows.filter(func(r): return r["ssid"] == ssid)
+
+## The strongest other node in the same band, heard in the last 15 s and at
+## least `margin_db` stronger than the one in use; {} otherwise.
+const HEARD_FRESH_MS := 15000
+static func stronger_heard(nodes: Array, margin_db: int) -> Dictionary:
+	var here := {}
+	for node in nodes:
+		if node["in_use"]:
+			here = node
+	var best := {}
+	for node in nodes:
+		if here.is_empty() or node["in_use"] or node["dbm"] == 0 or not (node["age_ms"] >= 0 and node["age_ms"] <= HEARD_FRESH_MS):
+			continue
+		if (node["mhz"] >= 5000) == (here["mhz"] >= 5000) and node["dbm"] >= here["dbm"] + margin_db and (best.is_empty() or node["dbm"] > best["dbm"]):
+			best = node
+	return best
+
+static func describe_heard(nodes: Array, pick: Dictionary, margin_db: int) -> String:
+	var parts := PackedStringArray()
+	for node in nodes:
+		parts.append("%s%d dBm at %d MHz %.1f s ago" % ["this one " if node["in_use"] else "", node["dbm"], node["mhz"], node["age_ms"] / 1000.0])
+	var verdict := "none of the others is %d dB stronger" % margin_db
+	if nodes.size() < 2:
+		verdict = "no other node"
+	elif not pick.is_empty():
+		verdict = "%d dBm is clearly stronger" % pick["dbm"]
+	return "nodes heard without a scan: %s; %s" % ["none" if parts.is_empty() else ", ".join(parts), verdict]
+
+## Seconds until the next automatic scan, after this many in a row that found
+## no better node: a scan can hold the picture for seconds, and in a home with
+## one router there is nothing to find.
+const RESCAN_WAITS := [20, 60, 180, 300]
+static func rescan_wait(found_nothing: int) -> int:
+	return RESCAN_WAITS[clampi(found_nothing, 0, RESCAN_WAITS.size() - 1)]
+
+## The log line for wifi_nodes(), without addresses or the network's name.
+static func describe_nodes(nodes: Array) -> String:
+	if nodes.is_empty():
+		return "scan results: no node of the network in use is listed"
+	var here := ""
+	var others := PackedStringArray()
+	for node in nodes:
+		var text := "%d at %d MHz" % [int(node["signal"]), int(node["mhz"])]
+		if node["in_use"] and here.is_empty():
+			here = text
+		else:
+			others.append(text)
+	return "scan found %d node%s of this network (signal on NetworkManager's 0-100 scale): this one %s; %s" % [
+		nodes.size(), "" if nodes.size() == 1 else "s", here,
+		"no other" if others.is_empty() else "other%s %s" % ["" if others.size() == 1 else "s", ", ".join(others)]]
+
 ## Signal strength in dBm for `iface` from the text of /proc/net/wireless;
 ## 0 when the system doesn't keep that file or the link isn't listed.
 static func signal_dbm(iface: String, wireless_text: String) -> int:
@@ -160,7 +303,7 @@ static func station_details(iw_text: String) -> Dictionary:
 	var details := {"joined": 0, "dbm": 0, "tx_mbit": 0.0, "rx_mbit": 0.0, "retries": 0, "failed": 0, "quiet_ms": 0}
 	# The Frame's driver prints "signal: 0 dBm" always and the real figure
 	# under "avg ack signal" / "last ack signal": how strongly the headset
-	# hears the PC's adapter answer (7y log: 0 beside -52 and -53).
+	# hears the PC's adapter answer.
 	var ack_avg := 0
 	var ack_last := 0
 	for raw in iw_text.split("\n"):
@@ -292,7 +435,7 @@ var _stalled_for := 0
 
 ## The text of one of the system's small tables. Read in pieces until the
 ## end: the files under /proc report a length of zero, so asking for "the
-## whole file" returns nothing (7k's lines all said "no route" for that).
+## whole file" returns nothing.
 static func file_text(path: String) -> String:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
@@ -317,37 +460,112 @@ func _read(host: String) -> Dictionary:
 	route["neighbour"] = neighbour_state(route["next"], file_text(NEIGHBOURS))
 	return route
 
-## Runs `iw` (a few milliseconds; only at a stream's start and in trouble).
-func _link_line(iface: String, starting: bool) -> String:
-	if _details_unavailable or iface.is_empty():
-		return ""
+## `iw` runs on a worker thread: starting a program from a large process
+## takes time, and on the main thread it would hold a frame for tens of
+## milliseconds. Its answers come back a moment later,
+## as lines of their own (take_finished()), each with the lead it was asked
+## with.
+static func _run_iw(arguments: Array, into: Dictionary) -> void:
 	var output := []
 	# Steam's library paths confuse system programs; see FrameDisplayRate.
-	var code := OS.execute("/usr/bin/env", ["-u", "LD_LIBRARY_PATH", "-u", "LD_PRELOAD", "timeout", "2", "iw", "dev", iface, "link"], output)
-	if code != 0 or output.is_empty():
+	var code := OS.execute("/usr/bin/env", ["-u", "LD_LIBRARY_PATH", "-u", "LD_PRELOAD", "timeout", "2", "iw"] + arguments, output)
+	into["code"] = code
+	into["text"] = str(output[0]) if not output.is_empty() else ""
+
+var _asks: Array = []
+
+## The stream's Wi-Fi signal in dBm for the weak-signal check, from
+## `iw dev <iface> link` (on the Frame /proc/net/wireless has no
+## reading). 0 until an answer with a signal has come back, and while
+## not connected. `signal_answers` counts the answers, signal or not.
+var signal_now_dbm := 0
+var signal_answers := 0
+
+## Asks `iw` for the signal on a worker thread; the answer lands in
+## signal_now_dbm a moment later (through take_finished()).
+func ask_signal(iface: String) -> void:
+	if iface.is_empty():
+		return
+	_ask("signal", ["dev", iface, "link"], "")
+
+func _signal_from(code: int, text: String) -> void:
+	signal_answers += 1
+	var details := link_details(text) if code == 0 else {}
+	signal_now_dbm = int(details.get("dbm", 0)) if bool(details.get("connected", false)) else 0
+
+## Asks `iw` on a worker thread; `kind` is "link", "link-start", "adapter" or
+## "signal".
+## One ask of a kind at a time: a second while one is out is dropped.
+func _ask(kind: String, arguments: Array, lead: String) -> void:
+	for a in _asks:
+		if a["kind"] == kind:
+			return
+	var into := {}
+	var task := WorkerThreadPool.add_task(_run_iw.bind(arguments, into))
+	_asks.append({"kind": kind, "task": task, "into": into, "lead": lead})
+
+## Every frame: the lines from `iw` answers that have come back.
+func take_finished() -> PackedStringArray:
+	var lines := PackedStringArray()
+	var still: Array = []
+	for a in _asks:
+		if not WorkerThreadPool.is_task_completed(a["task"]):
+			still.append(a)
+			continue
+		WorkerThreadPool.wait_for_task_completion(a["task"])
+		var into: Dictionary = a["into"]
+		var text := ""
+		if a["kind"] == "adapter":
+			text = _adapter_text(int(into.get("code", -1)), str(into.get("text", "")))
+			if not text.is_empty():
+				lines.append(a["lead"] + text)
+			var raw := take_adapter_raw()
+			if not raw.is_empty():
+				lines.append(raw)
+		elif a["kind"] == "signal":
+			_signal_from(int(into.get("code", -1)), str(into.get("text", "")))
+		else:
+			text = _link_text(int(into.get("code", -1)), str(into.get("text", "")), a["kind"] == "link-start")
+			if not text.is_empty():
+				lines.append(a["lead"] + text)
+	_asks = still
+	return lines
+
+func _link_line(iface: String, starting: bool, lead: String = "") -> void:
+	if _details_unavailable or iface.is_empty():
+		return
+	_ask("link-start" if starting else "link", ["dev", iface, "link"], lead)
+
+func _link_text(code: int, text: String, starting: bool) -> String:
+	if _details_unavailable:
+		return ""
+	if code != 0 or text.is_empty():
 		_details_unavailable = true
 		return "access point details not available on this system (the 'iw' program did not run)"
-	var details := link_details(str(output[0]))
+	var details := link_details(text)
 	if starting:
 		_point_at_start = details["point"]
 	return describe_link(details, "" if starting else _point_at_start)
 
-## Runs `iw` for the adapter's link, like _link_line(). "" when it can't be asked.
-func adapter_line() -> String:
+## Asks `iw` for the adapter's link, like _link_line().
+func adapter_line(lead: String = "") -> void:
+	if _stations_unavailable:
+		return
+	_ask("adapter", ["dev", ADAPTER_IFACE, "station", "dump"], lead)
+
+func _adapter_text(code: int, text: String) -> String:
 	if _stations_unavailable:
 		return ""
-	var output := []
-	var code := OS.execute("/usr/bin/env", ["-u", "LD_LIBRARY_PATH", "-u", "LD_PRELOAD", "timeout", "2", "iw", "dev", ADAPTER_IFACE, "station", "dump"], output)
-	if code != 0 or output.is_empty():
+	if code != 0 or text.is_empty():
 		_stations_unavailable = true
 		return "adapter link: figures not available on this system ('iw dev %s station dump' did not run)" % ADAPTER_IFACE
-	var details := station_details(str(output[0]))
-	var text := describe_stations(details, _stations_before)
+	var details := station_details(text)
+	var described := describe_stations(details, _stations_before)
 	_stations_before = details
 	if not _stations_raw_logged and int(details["joined"]) > 0:
 		_stations_raw_logged = true
-		_stations_raw = station_dump_for_log(str(output[0]))
-	return text
+		_stations_raw = station_dump_for_log(text)
+	return described
 
 ## The line that shows what the system prints for the adapter's link; "" once
 ## it has been given out (or before there is one).
@@ -372,12 +590,8 @@ func video_second(frames: int, host: String) -> PackedStringArray:
 	if _stalled_for > STALL_MAX_LINES:
 		return PackedStringArray()
 	var lines := _lines(host, "picture stopped for %d s; " % _stalled_for)
-	var link := _link_line(_before.get("iface", ""), false)
-	if not link.is_empty():
-		lines[0] += " | " + link
-	var adapter := adapter_line()
-	if not adapter.is_empty():
-		lines[0] += " | " + adapter
+	_link_line(_before.get("iface", ""), false, "picture stopped for %d s: " % _stalled_for)
+	adapter_line("picture stopped for %d s: " % _stalled_for)
 	if _stalled_for == STALL_MAX_LINES:
 		lines.append("picture still stopped; no more of these lines until it has moved")
 	return lines
@@ -391,17 +605,10 @@ func stream_started(host: String) -> PackedStringArray:
 	_since_line = 0.0
 	_before = _read(host)
 	var lines := PackedStringArray(["stream started; " + describe(_before, {}, 0.0)])
-	var link := _link_line(_before.get("iface", ""), true)
-	if not link.is_empty():
-		lines.append(link)
+	_link_line(_before.get("iface", ""), true)
 	_stalled_for = 0
 	_stations_before = {}
-	var adapter := adapter_line()
-	if not adapter.is_empty():
-		lines.append(adapter)
-	var raw := take_adapter_raw()
-	if not raw.is_empty():
-		lines.append(raw)
+	adapter_line()
 	return lines
 
 ## A stream has just ended without being asked to.
@@ -411,9 +618,7 @@ func stream_lost(host: String) -> PackedStringArray:
 	_trouble_for = 0.0
 	_since_details = 0.0
 	var lines := _lines(host, "stream lost; ")
-	var link := _link_line(_before.get("iface", ""), false)
-	if not link.is_empty():
-		lines.append(link)
+	_link_line(_before.get("iface", ""), false)
 	return lines
 
 func _lines(host: String, lead: String) -> PackedStringArray:
@@ -441,16 +646,9 @@ func tick(delta: float, streaming: bool, host: String) -> PackedStringArray:
 		return PackedStringArray()
 	var lines := _lines(host, "")
 	if not in_trouble:
-		# The quiet minute's line: the adapter's link with it.
-		var adapter := adapter_line()
-		if not adapter.is_empty():
-			lines.append(adapter)
-		var raw := take_adapter_raw()
-		if not raw.is_empty():
-			lines.append(raw)
+		# The quiet minute's line: the adapter's link with it (a moment later).
+		adapter_line()
 	if in_trouble and _since_details >= LINK_DETAILS_SECONDS:
 		_since_details = 0.0
-		var link := _link_line(_before.get("iface", ""), false)
-		if not link.is_empty():
-			lines.append(link)
+		_link_line(_before.get("iface", ""), false)
 	return lines

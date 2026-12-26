@@ -16,7 +16,7 @@ const WORD_KINDS := ["on", "off", "next", "enable", "disable", "minus", "plus", 
 
 ## Punctuation taken off before a clip is looked at, beyond what
 ## VoiceCommands.normalize() removes itself.
-const PUNCTUATION := [".", ",", "!", "?", ";", ":", "\"", "'", "%",
+const PUNCTUATION := [".", ",", "!", "?", ";", ":", "\"", "'", "%", "&",
 	"。", "、", "，", "！", "？", "：", "；", "「", "」", "『", "』", "（", "）", "・",
 	"«", "»", "„", "“", "”", "‘", "’", "¿", "¡", "…", "(", ")"]
 
@@ -24,7 +24,22 @@ const PUNCTUATION := [".", ",", "!", "?", ";", ":", "\"", "'", "%",
 const RANGES := {
 	"volume #": "0-100 (80)", "curve #": "0-100%", "passthrough fade #": "0-100%",
 	"glow strength #": "0-100%", "glow size #": "0-100%", "separation #": "25-400%",
-	"convergence #": "0-100%",
+	"convergence #": "0-100%", "screen size #": "m", "screen distance #": "1-10 m", "cursor size #": "50-250%",
+	"brightness #": "-20-20%", "contrast #": "50-150%", "gamma #": "50-150%", "sharpen #": "0-50%",
+	"volume # db": "-12 dB, 6 dB",
+}
+
+## The number the list shows in place of "#", where 50 would make no sense.
+const EXAMPLES := {
+	"separation #": "150", "screen size #": "3", "screen distance #": "6", "cursor size #": "120", "layout #": "2",
+	"brightness #": "10", "contrast #": "120", "gamma #": "90", "sharpen #": "20", "volume # db": "6",
+}
+
+## How "&" in a button's name is said ("Menü & Tastatur folgen").
+const AND_WORDS := {
+	"de": "und", "nl": "en", "af": "en", "sv": "och", "da": "og", "nb": "og", "fi": "ja", "fr": "et", "es": "y",
+	"it": "e", "pt_BR": "e", "pl": "i", "cs": "a", "ru": "и", "uk": "і", "tr": "ve", "ja": "と", "ko": "및",
+	"zh_CN": "和", "zh_TW": "和",
 }
 
 static var _packs := {}  # code -> pack ({} for a language without one)
@@ -96,12 +111,26 @@ static func to_english(text: String, p: Dictionary, menu_words: Array = []) -> S
 			break
 	var spaceless: bool = p.get("spaceless", false)
 	if spaceless:
-		t = segment(t, p["_words"] + menu_words)
+		t = segment(t, p["_words"] + p["_languages"].keys() + menu_words)
 	t = _without(t, p["drop"])
 	var whole := _whole_command(t, p, spaceless)
 	if whole != "":
 		return prefix + whole
-	return prefix + _swapped(t, p)
+	var language := _language_said(t, p)
+	if language != "":
+		return prefix + "language " + language
+	return prefix + _swapped(_with_digits(t, p), p)
+
+## A name or value of the menu, given what to_english() gives the words of a
+## clip: the little words dropped or swapped, numbers in digits. (Not looked
+## up as a command: the button "Masquer le curseur PC" is one as well.)
+static func words_of(text: String, p: Dictionary) -> String:
+	if p.is_empty():
+		return text
+	var t := tidy(text)
+	if p.get("spaceless", false):
+		t = segment(t, p["_words"] + p["_languages"].keys())
+	return _swapped(_with_digits(_without(t, p["drop"]), p), p)
 
 ## A language written without spaces, cut into the words that are known,
 ## longest first; what lies between known words stays together. Digits are
@@ -114,7 +143,11 @@ static func segment(text: String, known: Array) -> String:
 			words.append(squeezed)
 	words.sort_custom(func(a, b): return a.length() > b.length())
 	var out: Array[String] = []
-	for chunk in text.split(" ", false):
+	# Chinese and Japanese put no space between words, except round Latin ones,
+	# now and then: "触控 VR 光标" is one name however it is written. (Korean
+	# does write spaces.)
+	var gap := RegEx.create_from_string("(?<=[\\x{3040}-\\x{30ff}\\x{3400}-\\x{9fff}]) +| +(?=[\\x{3040}-\\x{30ff}\\x{3400}-\\x{9fff}])")
+	for chunk in gap.sub(text, "", true).split(" ", false):
 		var run := ""
 		var i := 0
 		while i < chunk.length():
@@ -205,7 +238,7 @@ static func list_sections(p: Dictionary, menu_rows: Array) -> Array:
 		var note := String(RANGES.get(english, ""))
 		if note == "" and VoiceCommands.KEYS.has(id):
 			note = _english_note(id)
-		commands.append([String(p["commands"][english][0]).replace("#", "50" if english != "separation #" else "150"), note])
+		commands.append([String(p["commands"][english][0]).replace("#", EXAMPLES.get(english, "50")), note])
 	commands.append(["F5", "F1 ... F12"])
 	var typing: Array = []
 	var words: Dictionary = p["typing"]
@@ -260,6 +293,24 @@ static func _indexed(raw: Dictionary) -> Dictionary:
 		for phrase in p["typing"][kind]:
 			tidied.append(tidy(String(phrase)))
 		p["typing"][kind] = tidied
+	# Spoken numbers, the words for percent and meters, and the languages by
+	# their names in this one and in their own.
+	p["numbers"] = p.get("numbers", {})
+	for w in p["numbers"].keys():
+		var said := _without(w, p["drop"]) # "en hundre", where "en" is dropped
+		if said != "" and not p["numbers"].has(said):
+			p["numbers"][said] = p["numbers"][w]
+	p["units"] = Array(p.get("units", [])).map(func(u): return tidy(String(u)))
+	p["_number_words"] = _longest_first(p["numbers"].keys())
+	words.append_array(p["units"])
+	var languages := {}
+	for language in Localization.LANGUAGES:
+		var own := tidy(String(language["name"]).replace(" (BR)", "").replace("Norsk bokmål", "Norsk"))
+		languages[own] = VoiceCommands.LANGUAGE_NAMES.find_key(language["code"]) if language["code"] != "zh_TW" else "traditional chinese"
+	for name in p.get("languages", {}):
+		var said := _without(tidy(String(name)), p["drop"])
+		languages[said.replace(" ", "") if spaceless else said] = p["languages"][name]
+	p["_languages"] = languages
 	# Which command each English phrase is, straight from VoiceCommands' own table.
 	var ids := {}
 	var said_for := {}
@@ -295,13 +346,67 @@ static func _whole_command(t: String, p: Dictionary, spaceless: bool) -> String:
 		for w in p["to"]:
 			if number.begins_with(w + " "):
 				number = number.substr(w.length()).strip_edges()
+		if number.substr(0, 1) in ["-", "\u2212", "\u2013"]:
+			number = "minus " + number.substr(1).strip_edges() # "volume -12 db"
 		for kind in ["minus", "plus"]:
-			for w in p[kind]:
+			for w in p[kind] + [kind]:
 				if number.begins_with(w + " ") or (spaceless and number.begins_with(w)):
 					number = kind + " " + number.substr(w.length()).strip_edges()
-		var digits := number.trim_prefix("minus ").trim_prefix("plus ")
-		if digits.is_valid_int() and not digits.begins_with("-") and not digits.begins_with("+"):
-			return String(entry[2]).replace("#", number)
+		var sign := "minus " if number.begins_with("minus ") else ("plus " if number.begins_with("plus ") else "")
+		var digits := _digits_of(number.substr(sign.length()), p)
+		if digits != "":
+			return String(entry[2]).replace("#", sign + digits)
+	return ""
+
+## A number as it was said, in digits: "80", "80 prozent", "achtzig". "" when
+## it isn't one.
+static func _digits_of(said: String, p: Dictionary) -> String:
+	var number := said
+	for unit in _longest_first(p["units"]):
+		if number.length() > unit.length() and number.ends_with(unit):
+			var before := number.substr(0, number.length() - unit.length())
+			# "80 m" and "80m", but not a word that ends in "m".
+			if before.ends_with(" ") or before.substr(before.length() - 1, 1).is_valid_int() or p.get("spaceless", false):
+				number = before.strip_edges()
+				break
+	if number.is_valid_int() and number.substr(0, 1).is_valid_int():
+		return number
+	return str(int(p["numbers"][number])) if p["numbers"].has(number) else ""
+
+## Number words into digits wherever they stand ("fps neunzig" -> "fps 90"),
+## and the word for percent or meters after a number away.
+static func _with_digits(t: String, p: Dictionary) -> String:
+	var padded := " " + t + " "
+	for w in p["_number_words"]:
+		# (Danish and Norwegian "to" is 2; English "to" can stand anywhere but last.)
+		if w == "to" and not padded.ends_with(" to "):
+			continue
+		padded = padded.replace(" " + w + " ", " %d " % int(p["numbers"][w]))
+	for unit in _longest_first(p["units"]):
+		var re := RegEx.new()
+		re.compile("(\\d) ?%s(?= )" % _escaped(unit))
+		padded = re.sub(padded, "$1", true)
+	return padded.strip_edges()
+
+## "sprache spanisch", "auf spanisch"... : the pack's word for language with
+## the name of one, either way round. The name in English, or "".
+static func _language_said(t: String, p: Dictionary) -> String:
+	var spaceless: bool = p.get("spaceless", false)
+	var key := t.replace(" ", "") if spaceless else t
+	for word in p["commands"].get("language", []):
+		var w: String = String(word).replace(" ", "") if spaceless else String(word)
+		var name := ""
+		if key.begins_with(w) and key.length() > w.length():
+			name = key.substr(w.length())
+		elif key.ends_with(w) and key.length() > w.length():
+			name = key.substr(0, key.length() - w.length())
+		if name == "" or (not spaceless and not (name.begins_with(" ") or name.ends_with(" "))):
+			continue
+		name = name.strip_edges()
+		for to in p["to"]:
+			name = name.trim_prefix(to + " ")
+		if p["_languages"].has(name):
+			return p["_languages"][name]
 	return ""
 
 static func _swapped(t: String, p: Dictionary) -> String:

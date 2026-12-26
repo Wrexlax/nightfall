@@ -64,6 +64,37 @@ func _touch() -> void:
 	hand.trigger = 0.0
 	# The other controller is its own case.
 	assert(not touch.put_down("left"))
+	# A sensor that is on from the start and never lets go is not a
+	# hand: it doesn't keep the controller awake, and the log gets a note.
+	var stuck := ControllerTouch.new()
+	var hand2 := FakeHand.new()
+	hand2.down[&"face_touch"] = true
+	for i in 100:
+		stuck.update("right", hand2, 0.014)
+	assert(not stuck.known("right") and not stuck.put_down("right"), "nothing is known yet: as before")
+	hand2.down[&"trigger_touch"] = true   # was off until now, so it counts
+	stuck.update("right", hand2, 0.014)
+	hand2.down[&"trigger_touch"] = false
+	for i in 60:
+		stuck.update("right", hand2, 0.014)
+	assert(stuck.known("right") and stuck.put_down("right"), "put down, though the stuck sensor still says on")
+	assert(stuck.take_notes().is_empty(), "nothing noted before a minute")
+	for i in 4300:   # past a minute
+		stuck.update("right", hand2, 0.014)
+	var notes := stuck.take_notes()
+	assert(notes.size() == 1 and notes[0].begins_with("right controller: face_touch on for 6") and notes[0].contains("not counted as a hand"), str(notes))
+	assert(stuck.take_notes().is_empty(), "noted once, then not again for five minutes")
+	# Once it has let go, it counts like any other.
+	hand2.down[&"face_touch"] = false
+	stuck.update("right", hand2, 0.014)
+	hand2.down[&"face_touch"] = true
+	stuck.update("right", hand2, 0.014)
+	assert(not stuck.put_down("right"), "seen off once: a hand again")
+	# A sensor that counts and stays on is noted too (without the remark).
+	for i in 4400:
+		stuck.update("right", hand2, 0.014)
+	var notes2 := stuck.take_notes()
+	assert(notes2.size() == 1 and notes2[0].contains("face_touch on for 6") and not notes2[0].contains("not counted"), str(notes2))
 
 class FakeMain:
 	extends Node
@@ -90,13 +121,15 @@ func _buttons() -> void:
 	main.free()
 
 func _start_distance() -> void:
+	# 9y: 1 m to 10 m in quarter metres; the default, 6 m, is the detent.
 	assert(is_equal_approx(SettingsController.start_distance_from_slider(0), 1.0))
-	assert(is_equal_approx(SettingsController.start_distance_from_slider(100), 6.0))
-	assert(is_equal_approx(SettingsController.start_distance_from_slider(25), 2.25))
-	assert(is_equal_approx(SettingsController.start_distance_from_slider(100), AppSettings.SCREEN_START_DISTANCE_DEFAULT), "the default is the far end")
-	for v in range(0, 101, 5):
-		assert(SettingsController.start_distance_to_slider(SettingsController.start_distance_from_slider(v)) == v)
-	assert(SettingsController.start_distance_to_slider(2.16) == 25)  # a 5i-era value lands on the default step
+	assert(is_equal_approx(SettingsController.start_distance_from_slider(100), 10.0))
+	assert(is_equal_approx(SettingsController.start_distance_from_slider(56), AppSettings.SCREEN_START_DISTANCE_DEFAULT))
+	assert(SettingsController.start_distance_to_slider(6.0) == 56)
+	for step in SettingsController.START_DISTANCE_STEPS + 1:
+		var metres := 1.0 + step * 0.25
+		assert(is_equal_approx(SettingsController.start_distance_from_slider(SettingsController.start_distance_to_slider(metres)), metres), str(metres))
+	assert(is_equal_approx(SettingsController.start_distance_from_slider(SettingsController.start_distance_to_slider(2.16)), 2.25))  # a 5i-era value
 
 func _initialize() -> void:
 	_touch()

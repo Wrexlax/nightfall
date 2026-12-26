@@ -37,6 +37,7 @@ ui_cancel={
 [rendering]
 
 renderer/rendering_method.steamframe="mobile"
+driver/threads/thread_model.linux=2
 
 textures/vram_compression/import_etc2_astc=true
 viewport/hdr_3d=false
@@ -54,3 +55,4 @@ openxr/extensions/meta/passthrough=true
 openxr/extensions/meta/render_model=true
 openxr/extensions/render_model=true
 openxr/extensions/eye_gaze_interaction=true
+openxr/submit_depth_buffer.linux=true

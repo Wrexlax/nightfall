@@ -104,7 +104,10 @@ fn candidates() -> Vec<PathBuf> {
         if let Some(parent) = exe.parent() {
             dirs.push(parent.join("tensorrt"));
         }
-        for target in exe.ancestors().skip(1).take(3) {
+        // The protected copy (config::protected_root) looks only in its own
+        // folders.
+        let ancestors = if crate::config::protected_root().is_some() { 0 } else { 3 };
+        for target in exe.ancestors().skip(1).take(ancestors) {
             #[cfg(windows)]
             {
                 dirs.push(target.join("bench-venv/Lib/site-packages/tensorrt_libs"));
@@ -141,7 +144,9 @@ pub fn init() -> Result<String, String> {
         for dir in candidates() {
             pairs.push((c_path(&dir.join(NVINFER))?, c_path(&dir.join(PARSER))?));
         }
-        pairs.push((CString::new(NVINFER).expect("no NUL"), CString::new(PARSER).expect("no NUL")));
+        if crate::config::protected_root().is_none() {
+            pairs.push((CString::new(NVINFER).expect("no NUL"), CString::new(PARSER).expect("no NUL")));
+        }
         let mut errors = Vec::new();
         for (nvinfer, parser) in &pairs {
             let mut err = [0u8; ERR_LEN];

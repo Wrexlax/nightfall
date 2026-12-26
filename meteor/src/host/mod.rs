@@ -116,8 +116,8 @@ pub fn choose_base(preferred: Option<u16>, mut stack_free: impl FnMut(u16) -> bo
 /// Whether nothing is bound to the port yet.
 pub fn port_free((port, proto): (u16, Proto)) -> bool {
     match proto {
-        Proto::Tcp => std::net::TcpListener::bind(("0.0.0.0", port)).is_ok(),
-        Proto::Udp => std::net::UdpSocket::bind(("0.0.0.0", port)).is_ok(),
+        Proto::Tcp => std::net::TcpListener::bind((crate::net::ANY, port)).is_ok(),
+        Proto::Udp => std::net::UdpSocket::bind((crate::net::ANY, port)).is_ok(),
     }
 }
 
@@ -182,9 +182,13 @@ pub fn prepare(config: &crate::config::Config, state: &mut State, base: u16) -> 
     let instance = Instance { binary, base, dir: instance_dir(), env };
     #[cfg(windows)]
     {
-        // The current Windows fork stores state beside its executable. Do not
-        // adopt the config of an installed Apollo/Sunshine/Vibepollo when a
-        // developer accidentally points host_binary at that executable.
+        // Steam Frame port: the host's files are now kept per Windows
+        // account (Instance::appdata); take over an earlier Meteor's.
+        for note in instance.adopt_shared_appdata() {
+            log::info!("Host files: {note}");
+        }
+        // Do not adopt the config of an installed Apollo/Sunshine/Vibepollo
+        // when a developer accidentally points host_binary at that executable.
         let appdata = instance.appdata();
         let marker = appdata.join("meteor-managed-host.txt");
         if appdata.is_dir() && !marker.is_file() && std::fs::read_dir(&appdata)
@@ -193,7 +197,7 @@ pub fn prepare(config: &crate::config::Config, state: &mut State, base: u16) -> 
             return Err(format!("{} already has host state not owned by Meteor", appdata.display()));
         }
         std::fs::create_dir_all(&appdata).map_err(|error| error.to_string())?;
-        std::fs::write(&marker, "Managed by Nightfall Meteor.\n").map_err(|error| error.to_string())?;
+        std::fs::write(&marker, "Managed by Nightfall Frame Meteor.\n").map_err(|error| error.to_string())?;
     }
     instance.write_config(&instance::host_name())?;
     let login_file = instance.appdata().join("sunshine_state.json");
@@ -207,7 +211,7 @@ pub fn prepare(config: &crate::config::Config, state: &mut State, base: u16) -> 
     } else if std::fs::read_to_string(&login_file).is_ok_and(|saved| login_differs(&saved, &state.user, &state.password)) {
         // Steam Frame port. host.toml is shared by every copy of Meteor a
         // person runs, the host's own login file is not: a second copy (a
-        // portable one beside the installed one, 2026-11-18) makes a password
+        // portable one beside the installed one, say) makes a password
         // for its host and writes it to host.toml, and from then on this
         // copy's host refuses the login Meteor approves pairing with
         // ("Cannot submit the PIN"). Give the host the login host.toml holds.

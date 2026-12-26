@@ -25,15 +25,15 @@ OUT_DIR = ROOT / "src/assets/fonts"
 FACES = {"ja": 0, "ko": 1, "zh_CN": 2, "zh_TW": 3}
 # Language names are shown in their own script in every language's picker,
 # and the picker's arrow is missing from Godot's default font too.
-PICKER_NAMES = "日本語한국어简体中文繁體中文\u25BC"
+PICKER_NAMES = "日本語한국어简体中文繁體中文\u25BC\u25B2\u25C0\u25B6"
 
 
 def _strings(value) -> str:
-    """Every string anywhere inside a JSON value, run together."""
+    """Every string anywhere inside a JSON value, names included, run together."""
     if isinstance(value, str):
         return value
     if isinstance(value, dict):
-        return "".join(_strings(v) for v in value.values())
+        return "".join(k + _strings(v) for k, v in value.items())
     if isinstance(value, list):
         return "".join(_strings(v) for v in value)
     return ""

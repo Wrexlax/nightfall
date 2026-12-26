@@ -1,17 +1,22 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
-//! Nightfall Meteor: a companion app for the Sunshine host PC.
+//! Nightfall Frame Meteor: a companion app for the Sunshine host PC.
 //!
 //! The Nightfall client probes Meteor's discovery port before streaming,
 //! and when Meteor answers, streams through it instead of straight to
 //! Sunshine. For now Meteor only forwards the traffic; the goal is to have
 //! it compute depth maps on the host GPU and send them alongside the video.
 
+mod admin_copy;
+mod clipboard_guard;
+mod cursor_pick;
 mod config;
 #[cfg(target_os = "linux")]
 mod host_cursor;
 #[cfg(target_os = "linux")]
 mod legacy_host_cursor;
 mod crypto;
+mod cursor_shape;
+mod pc_mouse;
 mod depth;
 mod depth_server;
 #[cfg(target_os = "linux")]
@@ -27,12 +32,15 @@ mod setup_window;
 #[cfg(target_os = "linux")]
 mod xr_setup;
 #[cfg(windows)]
+mod admin_start;
+#[cfg(windows)]
 mod desktop_windows;
 mod discovery;
 mod download;
 mod firewall;
 mod gpu_post;
 mod gpu_refinement;
+mod headset_kind;
 mod host;
 use host::view as host_view;
 mod icon;
@@ -116,6 +124,18 @@ async fn main() {
     }
     #[cfg(windows)]
     if args.len()>1 {desktop_windows::attach_parent_console_if_needed();}
+    // Steam Frame port: Setup's administrator copy (Admin-Copy.ps1).
+    #[cfg(windows)]
+    if args.get(1).is_some_and(|arg| arg == "--admin-copy") {
+        match admin_copy::command(&args[2..]) {
+            Ok(notes) => println!("{}", notes.join("\n")),
+            Err(error) => {
+                eprintln!("Administrator copy: {error}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     #[cfg(windows)]
     if args.get(1).is_some_and(|arg|arg=="--host-pair-pin") {
         if args.len()!=2 {eprintln!("Usage: --host-pair-pin (PIN on standard input)");std::process::exit(1);}
@@ -200,7 +220,20 @@ async fn main() {
             std::process::exit(2);
         }
     }
+    // Before the log opens: the log lives in these folders.
+    let adopted = if args.get(1).map(String::as_str) == Some("--build-tensorrt") { Vec::new() } else { config::adopt_old_windows_folders() };
     logfile::init(args.get(1).map(String::as_str) != Some("--build-tensorrt"));
+    for note in adopted {
+        log::info!("Steam Frame port, new folder name: {note}");
+    }
+    // Steam Frame port: Setup runs this before it writes to the new folders,
+    // and before it uses saved paths an upgrade may have left behind.
+    if args.get(1).map(String::as_str) == Some("--adopt-old-folders") {
+        for note in config::repoint_old_installs() {
+            log::info!("Steam Frame port, earlier install's folder: {note}");
+        }
+        std::process::exit(0);
+    }
     // A TensorRT engine build, run by Meteor in a child process.
     if args.get(1).map(String::as_str) == Some("--build-tensorrt") {
         std::process::exit(tensorrt::build_command(&args[2..], config::load().tensorrt_dir));
@@ -303,8 +336,9 @@ async fn main() {
             }
         };
         log::info!(
-            "Nightfall Meteor {} proxying Sunshine at {}:{} (settings: {})",
+            "Nightfall Frame Meteor {} (built {}) proxying Sunshine at {}:{} (settings: {})",
             env!("METEOR_VERSION"),
+            env!("METEOR_BUILD_STAMP"),
             config.sunshine_host,
             sunshine_base,
             config::config_path().display()
@@ -327,7 +361,7 @@ async fn main() {
                 log::error!("Can't listen on discovery port {} ({err}); is Meteor already running?", side.discovery);
                 #[cfg(target_os = "linux")]
                 desktop::notify(
-                    "Nightfall Meteor is already running",
+                    "Nightfall Frame Meteor is already running",
                     &format!("Look for it in the tray. (Port {} is in use.)", side.discovery),
                 )
                 .await;
@@ -386,6 +420,7 @@ async fn main() {
     desktop::update_autostart();
 
     let stats = Arc::new(Stats::default());
+    clipboard_guard::watch_streams(stats.clone());
     let proxy = Proxy::new(map.clone(), config.sunshine_host.clone(), stats.clone(), dump_dir, depth.clone());
     if let Err(err) = proxy.start().await {
         log::error!("Can't open the proxy ports: {err}");
@@ -400,6 +435,11 @@ async fn main() {
             None
         }
     };
+    // Steam Frame port: Setup closes an existing key; this one may be new.
+    #[cfg(windows)]
+    if key.is_some() && config::protected_root().is_some() {
+        admin_copy::close_to_others(&config::data_dir().join("meteor.key"));
+    }
     let mic = match &key {
         Some(key) if !flag("--no-mic") => {
             let streaming = stats.clone();
@@ -530,6 +570,12 @@ async fn main() {
                 Arc::new(move |ip: std::net::IpAddr| streaming.is_streaming(ip));
             Some(allowed)
         },
+        recent_client: {
+            let recent = stats.clone();
+            let allowed: Arc<dyn Fn(std::net::IpAddr) -> bool + Send + Sync> =
+                Arc::new(move |ip: std::net::IpAddr| recent.streamed_recently(ip));
+            Some(allowed)
+        },
         #[cfg(windows)]
         vdd_installed: sunshine_vdd_installed(),
         #[cfg(target_os = "linux")]
@@ -541,6 +587,13 @@ async fn main() {
         vdd_installed: false,
     };
     tokio::spawn(discovery::serve(discovery, map.clone(), features));
+    if cursor_shape::SUPPORTED {
+        let watched = stats.clone();
+        tokio::spawn(cursor_shape::log_screen_state(move || {
+            let last = watched.last_video_ms.load(std::sync::atomic::Ordering::Relaxed);
+            proxy::now_ms().saturating_sub(last) >= cursor_shape::IDLE_AFTER.as_millis() as u64
+        }));
+    }
 
     let status = Arc::new(Status {
         map,
@@ -575,7 +628,7 @@ async fn main() {
     #[cfg(target_os = "linux")]
     if !no_tray && !tray::run(tray::MeteorTray { status, stats, depth, mic, xr_trust, host: host_view, cursor }).await {
         desktop::notify(
-            "Nightfall Meteor is running",
+            "Nightfall Frame Meteor is running",
             "There's no tray to show its controls in. On GNOME, the AppIndicator extension adds one.",
         )
         .await;
@@ -702,8 +755,8 @@ async fn take_instance_lock() {
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
         }
     }
-    log::error!("Nightfall Meteor is already running ({} is locked)", path.display());
-    desktop::notify("Nightfall Meteor is already running", "Look for it in the menu bar.").await;
+    log::error!("Nightfall Frame Meteor is already running ({} is locked)", path.display());
+    desktop::notify("Nightfall Frame Meteor is already running", "Look for it in the menu bar.").await;
     exit_now(1);
 }
 
@@ -858,7 +911,7 @@ pub fn open_config_file() {
             let _ = std::fs::create_dir_all(dir);
         }
         let template = format!(
-            "# Nightfall Meteor settings. Restart Meteor after editing.\n\n\
+            "# Nightfall Frame Meteor settings. Restart Meteor after editing.\n\n\
              # Where Sunshine is reachable from this PC.\n\
              # sunshine_host = \"127.0.0.1\"\n\n\
              # Sunshine's base port (\"port\" in sunshine.conf). Detected when unset.\n\

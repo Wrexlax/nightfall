@@ -199,6 +199,299 @@
 		],
 		"page down": [
 			"bladsy af"
+		],
+		"head lock tilt": [
+			"kopslot kantel",
+			"kopslot gekantel"
+		],
+		"head lock level": [
+			"kopslot gelyk",
+			"kopslot regop"
+		],
+		"reset positions": [
+			"stel posisies terug",
+			"verstekposisies",
+			"stel skermposisie terug"
+		],
+		"screen size #": [
+			"skermgrootte #",
+			"skermbreedte #"
+		],
+		"bigger screen": [
+			"groter skerm",
+			"skerm groter",
+			"vergroot skerm"
+		],
+		"smaller screen": [
+			"kleiner skerm",
+			"skerm kleiner",
+			"verklein skerm"
+		],
+		"screen distance #": [
+			"skermafstand #",
+			"afstand tot skerm #"
+		],
+		"hide screens": [
+			"versteek skerms",
+			"versteek alle skerms"
+		],
+		"show screens": [
+			"wys skerms",
+			"wys alle skerms",
+			"bring skerms terug"
+		],
+		"cursor size #": [
+			"wysergrootte #"
+		],
+		"bigger cursor": [
+			"groter wyser",
+			"wyser groter",
+			"vergroot wyser"
+		],
+		"smaller cursor": [
+			"kleiner wyser",
+			"wyser kleiner",
+			"verklein wyser"
+		],
+		"hide pc cursor": [
+			"versteek rekenaarwyser",
+			"versteek pc wyser"
+		],
+		"show pc cursor": [
+			"wys rekenaarwyser",
+			"wys pc wyser"
+		],
+		"open display": [
+			"maak skerm oop",
+			"skerm oortjie"
+		],
+		"open picture": [
+			"maak beeld oop",
+			"beeld oortjie"
+		],
+		"open stream": [
+			"maak stroom oop",
+			"stroom oortjie"
+		],
+		"open ai 3d": [
+			"maak 3d oop",
+			"maak ki 3d oop",
+			"maak ai 3d oop"
+		],
+		"open control": [
+			"maak beheer oop",
+			"beheer oortjie"
+		],
+		"open buttons": [
+			"maak knoppies oop",
+			"knoppies oortjie"
+		],
+		"open screens": [
+			"maak skerms oop",
+			"skerms oortjie",
+			"maak monitors oop"
+		],
+		"advanced settings": [
+			"gevorderde instellings",
+			"maak instellings oop",
+			"instellings"
+		],
+		"headset page": [
+			"kopstukbladsy",
+			"maak kopstuk oop",
+			"wys temperature"
+		],
+		"connection page": [
+			"verbindingsbladsy",
+			"maak verbinding oop",
+			"wys verbinding"
+		],
+		"find stronger node": [
+			"soek sterker nodus",
+			"vind sterker nodus",
+			"soek beter nodus"
+		],
+		"voice commands": [
+			"stemopdragte",
+			"wat kan ek sê",
+			"wys stemopdragte"
+		],
+		"licenses": [
+			"lisensies",
+			"wys lisensies"
+		],
+		"language": [
+			"taal",
+			"tale",
+			"maak taal oop"
+		],
+		"apply layout": [
+			"pas uitleg toe",
+			"pas skerms toe"
+		],
+		"save layout": [
+			"stoor uitleg",
+			"bewaar uitleg"
+		],
+		"next layout": [
+			"volgende uitleg",
+			"ander uitleg"
+		],
+		"layout #": [
+			"uitleg #"
+		],
+		"brightness #": [
+			"helderheid #"
+		],
+		"contrast #": [
+			"kontras #"
+		],
+		"gamma #": [
+			"gamma #"
+		],
+		"sharpen #": [
+			"verskerp #",
+			"skerpte #"
+		],
+		"sharpen off": [
+			"verskerp af",
+			"skerpte af"
+		],
+		"custom buttons on": [
+			"eie knoppies aan",
+			"my knoppies aan"
+		],
+		"custom buttons off": [
+			"eie knoppies af",
+			"my knoppies af"
+		],
+		"volume # db": [
+			"volume # desibel",
+			"volume # db"
+		],
+		"volume normal": [
+			"volume normaal",
+			"normale volume",
+			"stel volume terug"
+		],
+		"windows dictation": [
+			"windows diktee",
+			"diktee",
+			"dikteer"
+		],
+		"arrow up": [
+			"pyl op",
+			"pyltjie op"
+		],
+		"arrow down": [
+			"pyl af",
+			"pyltjie af"
+		],
+		"arrow left": [
+			"pyl links",
+			"pyltjie links"
+		],
+		"arrow right": [
+			"pyl regs",
+			"pyltjie regs"
+		],
+		"home key": [
+			"home sleutel"
+		],
+		"end key": [
+			"end sleutel"
+		],
+		"insert key": [
+			"insert sleutel"
+		],
+		"space": [
+			"spasie",
+			"spasiebalk"
+		],
+		"caps lock": [
+			"caps lock",
+			"hoofletterslot"
+		],
+		"back tab": [
+			"shift tab",
+			"terug tab"
+		],
+		"control alt delete": [
+			"control alt delete",
+			"ctrl alt delete"
+		],
+		"snap left": [
+			"venster links vas",
+			"venster na links"
+		],
+		"snap right": [
+			"venster regs vas",
+			"venster na regs"
+		],
+		"maximize": [
+			"maksimeer",
+			"maksimeer venster"
+		],
+		"minimize": [
+			"minimeer",
+			"minimeer venster"
+		],
+		"full screen": [
+			"volskerm",
+			"verlaat volskerm"
+		],
+		"move to left monitor": [
+			"na linker monitor",
+			"venster na linker monitor",
+			"linker monitor"
+		],
+		"move to right monitor": [
+			"na regter monitor",
+			"venster na regter monitor",
+			"regter monitor"
+		],
+		"task view": [
+			"taakaansig"
+		],
+		"clipboard history": [
+			"knipbord",
+			"knipbordgeskiedenis",
+			"wys knipbord"
+		],
+		"emoji": [
+			"emoji",
+			"emoji's"
+		],
+		"play pause": [
+			"speel pouse",
+			"speel",
+			"pouse"
+		],
+		"next track": [
+			"volgende snit",
+			"volgende liedjie",
+			"slaan liedjie oor"
+		],
+		"previous track": [
+			"vorige snit",
+			"vorige liedjie"
+		],
+		"stop playback": [
+			"stop speel",
+			"stop musiek",
+			"stop video"
+		],
+		"pc volume up": [
+			"rekenaar harder",
+			"pc volume op"
+		],
+		"pc volume down": [
+			"rekenaar sagter",
+			"pc volume af"
+		],
+		"pc mute": [
+			"demp rekenaar",
+			"demp pc"
 		]
 	},
 	"typing": {
@@ -236,5 +529,12 @@
 		"note": "Hou jou stemknoppie in en sê ’n opdrag op sy eie.",
 		"note_prefix": "Begin elke opdrag met “Nightfall”.",
 		"note_off": "Stemopdragte is af: alles wat jy sê word getik."
-	}
+	},
+	"units": [
+		"persent",
+		"meter",
+		"m"
+	],
+	"numbers": {"nul": 0, "een": 1, "twee": 2, "drie": 3, "vier": 4, "vyf": 5, "ses": 6, "sewe": 7, "agt": 8, "nege": 9, "tien": 10, "elf": 11, "twaalf": 12, "dertien": 13, "veertien": 14, "vyftien": 15, "sestien": 16, "sewentien": 17, "agttien": 18, "negentien": 19, "twintig": 20, "een en twintig": 21, "twee en twintig": 22, "drie en twintig": 23, "vier en twintig": 24, "vyf en twintig": 25, "ses en twintig": 26, "sewe en twintig": 27, "agt en twintig": 28, "nege en twintig": 29, "dertig": 30, "een en dertig": 31, "twee en dertig": 32, "drie en dertig": 33, "vier en dertig": 34, "vyf en dertig": 35, "ses en dertig": 36, "sewe en dertig": 37, "agt en dertig": 38, "nege en dertig": 39, "veertig": 40, "een en veertig": 41, "twee en veertig": 42, "drie en veertig": 43, "vier en veertig": 44, "vyf en veertig": 45, "ses en veertig": 46, "sewe en veertig": 47, "agt en veertig": 48, "nege en veertig": 49, "vyftig": 50, "een en vyftig": 51, "twee en vyftig": 52, "drie en vyftig": 53, "vier en vyftig": 54, "vyf en vyftig": 55, "ses en vyftig": 56, "sewe en vyftig": 57, "agt en vyftig": 58, "nege en vyftig": 59, "sestig": 60, "een en sestig": 61, "twee en sestig": 62, "drie en sestig": 63, "vier en sestig": 64, "vyf en sestig": 65, "ses en sestig": 66, "sewe en sestig": 67, "agt en sestig": 68, "nege en sestig": 69, "sewentig": 70, "een en sewentig": 71, "twee en sewentig": 72, "drie en sewentig": 73, "vier en sewentig": 74, "vyf en sewentig": 75, "ses en sewentig": 76, "sewe en sewentig": 77, "agt en sewentig": 78, "nege en sewentig": 79, "tagtig": 80, "een en tagtig": 81, "twee en tagtig": 82, "drie en tagtig": 83, "vier en tagtig": 84, "vyf en tagtig": 85, "ses en tagtig": 86, "sewe en tagtig": 87, "agt en tagtig": 88, "nege en tagtig": 89, "negentig": 90, "een en negentig": 91, "twee en negentig": 92, "drie en negentig": 93, "vier en negentig": 94, "vyf en negentig": 95, "ses en negentig": 96, "sewe en negentig": 97, "agt en negentig": 98, "nege en negentig": 99, "honderd": 100, "honderd tien": 110, "honderd twintig": 120, "honderd vyf en twintig": 125, "honderd dertig": 130, "honderd veertig": 140, "honderd vyftig": 150, "honderd sestig": 160, "honderd sewentig": 170, "honderd vyf en sewentig": 175, "honderd tagtig": 180, "honderd negentig": 190, "twee honderd": 200, "twee honderd tien": 210, "twee honderd twintig": 220, "twee honderd vyf en twintig": 225, "twee honderd dertig": 230, "twee honderd veertig": 240, "twee honderd vyftig": 250, "twee honderd sestig": 260, "twee honderd sewentig": 270, "twee honderd vyf en sewentig": 275, "twee honderd tagtig": 280, "twee honderd negentig": 290, "drie honderd": 300, "drie honderd tien": 310, "drie honderd twintig": 320, "drie honderd vyf en twintig": 325, "drie honderd dertig": 330, "drie honderd veertig": 340, "drie honderd vyftig": 350, "drie honderd sestig": 360, "drie honderd sewentig": 370, "drie honderd vyf en sewentig": 375, "drie honderd tagtig": 380, "drie honderd negentig": 390, "vier honderd": 400},
+	"languages": {"Engels": "english", "Duits": "german", "Nederlands": "dutch", "Afrikaans": "afrikaans", "Sweeds": "swedish", "Deens": "danish", "Noors": "norwegian", "Boeknoors": "norwegian", "Fins": "finnish", "Frans": "french", "Spaans": "spanish", "Italiaans": "italian", "Portugees": "portuguese", "Pools": "polish", "Tsjeggies": "czech", "Russies": "russian", "Oekraïens": "ukrainian", "Turks": "turkish", "Japannees": "japanese", "Koreaans": "korean", "Mandarynse Chinees": "simplified chinese", "Chinees": "simplified chinese"}
 }

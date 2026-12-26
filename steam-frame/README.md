@@ -1,18 +1,17 @@
 # Steam Frame build
 
 Everything needed to turn this tree into the package that installs on the
-Frame. Written 2026-11-12 after the build environment had to be rebuilt from
-nothing in a new workspace.
+Frame.
 
 ```
-steam-frame/build-frame.sh 5a      ->  $FRAME_NATIVE/NightfallFrame-phase5a.tar.gz
+steam-frame/build-frame.sh mybuild ->  $FRAME_NATIVE/NightfallFrame-phasemybuild.tar.gz
 ```
 
 ## What goes into a package
 
 | Part | Where it comes from |
 |---|---|
-| `Nightfall.arm64` | Up to 6e, and 6g: Godot 4.7-stable's **official** Linux arm64 *debug* export template, unmodified (inside `Godot_v4.7-stable_export_templates.tpz` on Godot's GitHub releases, as `linux_debug.arm64`). 6f, and every build from 6h, use the same source built here with the patches in [`engine/`](engine/README.md), passed as `FRAME_ENGINE`. |
+| `Nightfall.arm64` | Godot 4.7-stable's Linux arm64 *debug* export template, built here from Godot's source with the patches in [`engine/`](engine/README.md), passed as `FRAME_ENGINE`. |
 | `Nightfall.pck` | `godot --export-pack NightfallSteamFrame` (preset in `export_presets.cfg`, feature tag `steamframe`). Needs the Godot 4.7 editor for the build machine. |
 | `addons/.../libnightfall-stream.linux.template_debug.arm64.so` | `addons/nightfall-stream` cross-compiled with `NIGHTFALL_PLATFORM=steamos`. Named "debug" because the debug engine template asks for that name; it is a Release build. |
 | `nightfall.sh`, `install.sh`, `steam_cef.py`, art, licences, ... | `steam-frame/package/` |
@@ -44,21 +43,32 @@ URLs. The commit each version tag resolved to is in
 On a machine with normal internet access these overlays can simply be
 dropped (`--overlay-ports` removed) to use vcpkg's own ports.
 
+## The stream library's moonlight-common-c
+
+`toolchain/overlay-ports/moonlight-common-c/` applies five patches to
+moonlight-common-c at its pinned commit: install rules, header fixes, the
+PyroWave codec, the second link (0004) and no early loss guess
+without reference frame invalidation (0005). `toolchain/stream-harness/`
+feeds recorded packet orders (late packets, real losses, a whole frame lost,
+packets arriving twice over two links) through the real `RtpVideoQueue.c`
+and `VideoDepacketizer.c` on the build machine:
+
+```
+cd steam-frame/toolchain/stream-harness && ./build.sh <moonlight-common-c>/src ./h && ./h q
+```
+
 ## Notes
 
 - The Frame build deliberately finds none of avahi, pipewire, systemd or X11
   (`PKG_CONFIG_LIBDIR` points at an empty folder, X11 lookup is disabled), so
-  the library depends only on glibc, libstdc++ and libgcc - same as build 4i.
+  the library depends only on glibc, libstdc++ and libgcc.
 - `toolchain/toolchain-frame.cmake` sets `-fPIC` for everything; without it
   the static libraries can't be linked into the shared library.
 
 ## Records kept with the port
 
-- `CHANGELOG.md`: every build handed over for testing, newest first. Add an
-  entry with each build.
-- `UPSTREAM-FIXES.md`: faults found in the original Nightfall or Meteor while
-  porting, and whether the fix applies to every device. Add to it whenever a
-  build fixes something that isn't Frame-specific.
+- `CHANGELOG.md`: what changed in each release, newest first. Update
+  it for each release.
 
 ## Logs and privacy
 
@@ -75,7 +85,7 @@ dropped (`--overlay-ports` removed) to use vcpkg's own ports.
 
 ## On-headset depth (AI 3D without Meteor)
 
-From build 6x the Frame can make AI 3D's depth itself:
+The Frame can make AI 3D's depth itself:
 `addons/nightfall-stream/src/video/frame_depth_engine.h` runs a ZipDepth
 model on the processor with LiteRT (TensorFlow Lite) and XNNPACK, and takes
 its pictures straight from the video decoder. Meteor's depth still comes
@@ -87,23 +97,18 @@ To build it:
    It leaves `$FRAME_NATIVE/litert/dist-arm64/`, which the library's CMake
    build finds by itself. Without it the build works as before and the
    package has no on-headset depth.
-2. Put the two models in `$FRAME_NATIVE/depth_models/`:
-   `zipdepth_512x288_fp16.tflite` and `zipdepth_256_int8dr.tflite`, from
-   Moonlight XR for Frame's `assets/depth/`
-   (github.com/simplysanatori/moonlight-xr-steam-frame); they are Sean
-   Gilleece's Moonlight XR conversions of ZipDepth, the same files as in
-   github.com/Gilleece/moonlight-android-xr. `build-frame.sh`
-   checks them against `depth-models.sha256` and puts them in the package's
-   `depth_models/` folder. ZipDepth is Fabio Tosi's, MIT licensed.
+2. Put the three `.tflite` models named in `depth-models.sha256` in
+   `$FRAME_NATIVE/depth_models/`. They are tB0nE's EdgePad models, made from
+   ZipDepth (Fabio Tosi's, MIT licensed): the wide one is retrained, 256 and
+   384 keep ZipDepth's original training. `build-frame.sh` checks them
+   against that list and puts them in the package's `depth_models/` folder.
 
-3. For the test choice "Headset: GPU" (the depth model on the graphics
-   chip): `steam-frame/build-ncnn.sh arm64` once (about 25 minutes). It
-   fetches ncnn at the revision upstream pins, applies
-   `ncnn-low-priority.patch` (the one change to ncnn; the file says why) and
-   leaves `$FRAME_NATIVE/ncnn/dist-arm64/`. The model is Meteor's
-   `zipdepth_wide_512x288.ncnn.param` and `.bin` (from a Meteor install's
-   `share/nightfall-meteor/models`), also in `$FRAME_NATIVE/depth_models/`,
-   checked against `depth-models-gpu.sha256`. Without ncnn the build works
+3. For the depth models on the graphics chip: `steam-frame/build-ncnn.sh
+   arm64` once (about 25 minutes). It fetches ncnn at the revision upstream
+   pins, applies `ncnn-low-priority.patch` (the one change to ncnn; the file
+   says why) and leaves `$FRAME_NATIVE/ncnn/dist-arm64/`. The models are the
+   six ncnn files named in `depth-models-gpu.sha256`, also tB0nE's EdgePad
+   models, in `$FRAME_NATIVE/depth_models/` too. Without ncnn the build works
    and the choice is not offered.
 
 To test it without a headset: `build-litert.sh x64`, then configure the

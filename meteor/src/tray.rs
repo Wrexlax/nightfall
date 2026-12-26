@@ -181,14 +181,14 @@ impl MeteorTray {
             }.into()], ..Default::default()
         }.into()]
     }
-    /// "Nightfall Meteor", plus the base port when it isn't the default, so
+    /// "Nightfall Frame Meteor", plus the base port when it isn't the default, so
     /// two Meteors on one PC can be told apart.
     fn name(&self) -> String {
         let base = self.status.map.sunshine_base;
         if base == crate::config::DEFAULT_SUNSHINE_PORT {
-            "Nightfall Meteor".into()
+            "Nightfall Frame Meteor".into()
         } else {
-            format!("Nightfall Meteor (port {base})")
+            format!("Nightfall Frame Meteor (port {base})")
         }
     }
 

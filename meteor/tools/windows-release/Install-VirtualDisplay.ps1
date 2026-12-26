@@ -22,7 +22,13 @@ if (-not (Test-Path -LiteralPath $innerScript)) {
 # can write (Program Files), never in the per-user install folder. The staged
 # copy beside the driver is just the source for that copy.
 $brokerSource = Join-Path $driverDir 'virtualdisplay_broker.exe'
-$brokerDir = Join-Path $env:ProgramFiles 'Nightfall Meteor'
+# Steam Frame port, 0.9.0-sf36: "virtual display" in the install folder
+# (Program Files, administrators only; Setup's copy for "Run Meteor as
+# administrator" is in its "administrator" folder). Up to sf35 it was a
+# folder of its own beside the install folder: that one goes.
+$installRoot = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'protected-copy')) { Split-Path -Parent $PSScriptRoot } else { $PSScriptRoot }
+$brokerDir = Join-Path $installRoot 'virtual display'
+$sf35BrokerDir = Join-Path $env:ProgramFiles 'Nightfall Frame Meteor (virtual display)'
 $broker = Join-Path $brokerDir 'virtualdisplay_broker.exe'
 $brokerSvc = 'SunshineVirtualDisplayBroker'
 Write-Host "Virtual display driver directory: $driverDir"
@@ -36,6 +42,7 @@ if ($Uninstall) {
         Write-Host "$brokerSvc service removed."
     }
     Remove-Item -LiteralPath $brokerDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $sf35BrokerDir -Recurse -Force -ErrorAction SilentlyContinue
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $innerScript -Uninstall -InstallerBestEffort
 } else {
     # The broker must exist BEFORE the inner installer runs: its health-check
@@ -69,6 +76,14 @@ if ($Uninstall) {
         # Earlier builds ran the service from the install folder; the service no
         # longer points there, so the leftover copy can go.
         Remove-Item -LiteralPath (Join-Path $PSScriptRoot 'runtime\host\tools\virtualdisplay_broker.exe') -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $sf35BrokerDir -Recurse -Force -ErrorAction SilentlyContinue
+        # Up to 0.9.0-sf30 the service ran from Program Files\Nightfall Meteor.
+        # Its copy there goes too (not an install of Meteor in that folder).
+        $oldBrokerDir = Join-Path $env:ProgramFiles 'Nightfall Meteor'
+        if (-not (Test-Path -LiteralPath (Join-Path $oldBrokerDir 'nightfall-meteor.exe'))) {
+            Remove-Item -LiteralPath (Join-Path $oldBrokerDir 'virtualdisplay_broker.exe') -Force -ErrorAction SilentlyContinue
+            if (-not (Get-ChildItem -LiteralPath $oldBrokerDir -Force -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $oldBrokerDir -Force -ErrorAction SilentlyContinue }
+        }
         Write-Host "Starting $brokerSvc service..."
         try {
             Start-Service -Name $brokerSvc -ErrorAction Stop

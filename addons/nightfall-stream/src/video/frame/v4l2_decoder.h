@@ -56,7 +56,7 @@
 extern "C" {
 #endif
 
-typedef enum { MLXR_CODEC_H264 = 0, MLXR_CODEC_HEVC = 1 } mlxr_codec;
+typedef enum { MLXR_CODEC_H264 = 0, MLXR_CODEC_HEVC = 1, MLXR_CODEC_AV1 = 2 } mlxr_codec;
 
 typedef enum {
 	MLXR_VDEC_OK = 0,
@@ -135,6 +135,9 @@ typedef struct {
 typedef struct mlxr_vdec mlxr_vdec;
 
 void mlxr_vdec_config_defaults(mlxr_vdec_config *cfg);
+// True when the device (NULL = the default one) lists the codec as a
+// bitstream (OUTPUT) format. Opens and closes the device; no decoding.
+bool mlxr_vdec_codec_supported(const char *device, mlxr_codec codec);
 int mlxr_vdec_open(const mlxr_vdec_config *cfg, mlxr_vdec **out);
 int mlxr_vdec_submit(mlxr_vdec *d, const void *au, uint32_t size, int64_t pts);
 // Same, for an AU that arrives in pieces (moonlight-common-c's decode unit

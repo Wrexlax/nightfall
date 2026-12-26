@@ -1,6 +1,13 @@
 #include "meteor_mic.h"
 #include "nf_log.h"
 
+#ifdef NIGHTFALL_SECOND_LINK
+#include <Limelight.h>
+static bool second_link_quiet() { return LiSecondLinkQuiet(); }
+#else
+static bool second_link_quiet() { return false; }
+#endif
+
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
@@ -369,9 +376,11 @@ void MeteorMic::run() {
             NF_LOGE(TAG, "send failed (%s); %llu so far", strerror(errno), static_cast<unsigned long long>(send_errors));
         }
         // The same datagram over the second link, if there is one. Whether
-        // it goes out is not this frame's business.
+        // it goes out is not this frame's business. Not while nothing comes
+        // over that link: what is sent to an adapter that is out of reach
+        // holds up what goes out over Wi-Fi too (SecondLink.c, quiet).
         int second = second_socket_.load();
-        if (second >= 0) send(second, packet, size, 0);
+        if (second >= 0 && !second_link_quiet()) send(second, packet, size, 0);
     }
 }
 
@@ -392,5 +401,18 @@ std::string MeteorMic::set_second(const std::string &) {
 void MeteorMic::run() {}
 
 #endif
+
+
+std::string MeteorMic::session_key_hex() const {
+    if (!running_.load()) return "";
+    static const char digits[] = "0123456789abcdef";
+    std::string hex;
+    const uint8_t *key = cipher_.public_key();
+    for (int i = 0; i < MeteorCipher::KEY_BYTES; ++i) {
+        hex += digits[key[i] >> 4];
+        hex += digits[key[i] & 15];
+    }
+    return hex;
+}
 
 } // namespace godot

@@ -180,7 +180,7 @@ impl Supervisor {
     }
 
     fn run_once(&self) -> Result<std::process::ExitStatus, String> {
-        let log_path = self.instance.appdata().join("meteor-host.log");
+        let log_path = self.instance.logs().join("meteor-host.log");
         let log = OpenOptions::new().create(true).append(true).open(&log_path)
             .map_err(|error| format!("{}: {error}", log_path.display()))?;
         let mut command = self.instance.command();
@@ -193,7 +193,17 @@ impl Supervisor {
         self.pid.store(child.id(), Ordering::Relaxed);
         self.set(Phase::Running);
         log::info!("Bundled host started (pid {}, base port {})", child.id(), self.instance.base);
+        // For the administrator copy.
+        let started = Instant::now();
+        let mut open = crate::config::protected_root().is_some();
+        if open {
+            crate::admin_copy::take_folder_rights(&self.instance.appdata());
+        }
         let status = loop {
+            if open && started.elapsed() >= Duration::from_secs(10) {
+                open = false;
+                crate::admin_copy::take_folder_rights(&self.instance.appdata());
+            }
             match child.try_wait() {
                 Ok(Some(status)) => break Ok(status),
                 Err(error) => break Err(error.to_string()),

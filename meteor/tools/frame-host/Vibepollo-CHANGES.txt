@@ -1,0 +1,44 @@
+Vibepollo in Nightfall Frame Meteor
+===================================
+
+runtime\host\sunshine.exe in this package is not the file that comes with
+Nightfall Meteor 0.9.0. It is the same source with one later change of
+upstream's own added, and was built again for the Steam Frame port on
+23 December 2026.
+
+Source:  https://github.com/tB0nE/Vibepollo
+         commit 03ad6e4345ebcb8289b30fcec9d92950d7c7293c
+         (the one Nightfall Meteor 0.9.0 uses)
+Change:  https://github.com/tB0nE/Vibepollo
+         commit 805235cf73ee37e5db334aba78b08a933ad84fbb, by tB0nE,
+         as patches\vibepollo_hide_cursor.patch in this folder.
+         A headset can ask for the PC's own cursor to be shown or hidden
+         in the picture, in place of only switching it over.
+
+Everything else of the host (its web pages, helpers and tools) is as
+Nightfall Meteor 0.9.0 has it.
+
+Built with MSYS2 (UCRT64, GCC 16.1.0, OpenSSL 3.6.5, curl 8.23.0, SQLite
+3.54.1) and Boost 1.89, only the program itself:
+
+  git clone https://github.com/tB0nE/Vibepollo
+  cd Vibepollo
+  git checkout 03ad6e4345ebcb8289b30fcec9d92950d7c7293c
+  git submodule update --init --recursive
+  git apply vibepollo_hide_cursor.patch
+  (in cmake/targets/common.cmake and windows.cmake, the two lines that make
+   sunshine depend on web_ui and build_playnite_plugin are commented out)
+  cmake -B build -S . -G Ninja -DCMAKE_BUILD_TYPE=Release
+    -DBUILD_TESTS=OFF -DBUILD_DOCS=OFF -DBUILD_WERROR=OFF
+    -DBUILD_SUNSHINE_VIRTUAL_DISPLAY_DRIVER=OFF
+    -DBUILD_VIRTUALDISPLAY_PROBE=OFF -DBUILD_VIRTUALDISPLAY_TOOLS=OFF
+    -DBUILD_VIRTUALDISPLAY_VULKAN_LAYER=OFF
+    -DCMAKE_DISABLE_FIND_PACKAGE_Boost=ON -DSUNSHINE_ENABLE_WEBRTC=OFF
+    -DSUNSHINE_ASSETS_DIR=assets
+  ninja -C build sunshine
+
+In the finished program, the folder it was built in (which shows up in
+error texts) was replaced by a neutral name of the same length.
+
+Licence: GNU GPL v3, Vibepollo-LICENSE.txt and Vibepollo-NOTICE-LICENSE.txt
+in this folder.

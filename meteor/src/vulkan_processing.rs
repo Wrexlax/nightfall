@@ -87,7 +87,10 @@ fn api() -> Result<Arc<Api>, String> {
         if let Some(path) = option_env!("METEOR_VDA_VULKAN_LIBRARY") {
             paths.push(PathBuf::from(path));
         }
-        paths.push(name.into());
+        // By bare name the PATH is searched too: not for the protected copy.
+        if crate::config::protected_root().is_none() {
+            paths.push(name.into());
+        }
         let mut errors = Vec::new();
         for path in paths {
             // SAFETY: versioned C ABI provided by our optional processing runtime.

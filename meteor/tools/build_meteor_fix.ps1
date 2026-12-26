@@ -22,10 +22,10 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
 # Windows' build tools stop at paths longer than 260 characters, and building
-# the Opus library goes about 183 characters deep below this folder. A copy
-# unpacked one folder deeper than usual failed that way on 2026-11-16, with
-# "FileTracker : error FTK1011 ... The system cannot find the path specified",
-# which says nothing about the cause. Say it here instead.
+# the Opus library goes about 183 characters deep below this folder. Past
+# that the build fails with "FileTracker : error FTK1011 ... The system cannot
+# find the path specified", which says nothing about the cause. Say it here
+# instead.
 $here = (Get-Location).Path
 if ($here.Length -gt 77) {
     throw "This folder's path is $($here.Length) characters long ($here). Windows' build tools need it to be 77 or fewer for this build. Move the folder somewhere shorter, for example C:\meteor-frame-src, and run this again from there."
@@ -53,14 +53,16 @@ if ($rustc -match 'rustc (\d+)\.(\d+)') {
 # upstream's version plus the Steam Frame revision. Kept in one file, which
 # the installer script reads too.
 $version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'frame-version.txt') -Raw).Trim()
-if ($version -notmatch '^\d+\.\d+\.\d+-sf\d+$') { throw "tools\frame-version.txt should hold a version like 0.9.0-sf12, not '$version'" }
+if ($version -notmatch '^\d+\.\d+\.\d+-(sf\d+|port\.\d+)$') { throw "tools\frame-version.txt should hold a version like 0.9.0-sf12 or 0.9.0-port.1, not '$version'" }
 $env:METEOR_RELEASE_VERSION = $version
+# In the log's first line, since two builds can have the same version.
+$env:METEOR_BUILD_STAMP = [DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) + ' UTC'
 
 # The exe must not carry this PC's folder names. A program remembers where
 # the source files it was built from lay (it prints them when something
 # goes wrong), and the libraries Meteor is built from are downloaded into
 # the account's own folder by default: an exe built that way held
-# "C:\Users\<account name>\.cargo\..." 456 times (found 2026-11-18). So
+# "C:\Users\<account name>\.cargo\..." hundreds of times. So
 # the downloads go to a folder with no name in it, and what the Rust
 # compiler still knows of the account's folder is written as "~".
 $neutral = Join-Path $env:PUBLIC 'nf-cargo'
@@ -129,8 +131,8 @@ Write-Host '================================================================'
 Write-Host ' The build worked. ONE STEP IS LEFT: putting the new Meteor in place.'
 Write-Host '================================================================'
 $answer = (Read-Host 'Replace the installed nightfall-meteor.exe with the one just built? Type YES and press Enter').Trim()
-# "yes" and "y" count too: on 2026-11-17 this step was passed by, the old
-# Meteor stayed installed, and the new exe was then started from the build
+# "yes" and "y" count too: otherwise this step is easily passed by, the old
+# Meteor stays installed, and the new exe is then started from the build
 # folder, where it has no depth files and no host beside it.
 if ($answer -notin @('YES', 'Y')) {
     Write-Host ''

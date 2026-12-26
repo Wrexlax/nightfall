@@ -98,7 +98,11 @@ fn candidates(configured: Option<&Path>) -> Vec<PathBuf> {
         paths.push(dir.join("../ncnn/lib").join(LIB_NAME));
     }
     paths.retain(|p| p.exists());
-    paths.push(PathBuf::from(LIB_NAME));
+    // By bare name the system searches the PATH too; the protected copy
+    // (config::protected_root) loads only the library beside it.
+    if crate::config::protected_root().is_none() {
+        paths.push(PathBuf::from(LIB_NAME));
+    }
     paths
 }
 

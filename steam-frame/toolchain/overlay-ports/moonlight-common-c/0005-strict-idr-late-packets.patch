@@ -1,0 +1,93 @@
+Nightfall Steam Frame port: no early loss guess without reference frame
+invalidation, and ask for an IDR frame with the next whole frame after a
+reported loss.
+
+Without RFI (strictIdrFrameWait), RtpVideoQueue's speculative
+notifyFrameLost() can't send anything to the host; it only makes the
+depacketizer drop its state and wait for an IDR frame without asking for one.
+When late packets then complete the frame (for example a copy over a second
+link), that frame and every one after it are dropped ("Waiting for IDR
+frame") until CONSECUTIVE_DROP_LIMIT (120 frames, about 1.7 s at 72 Hz).
+
+- RtpVideoQueue.c: predict the loss only when RFI is enabled. A frame that is
+  really lost is still reported when the queue moves past it. When a frame
+  that looked lost is completed, log it.
+- VideoDepacketizer.c notifyFrameLost(): when an IDR frame is needed, set
+  waitingForNextSuccessfulFrame, so the next whole frame asks for it.
+
+diff --git a/src/RtpVideoQueue.c b/src/RtpVideoQueue.c
+index 873ac21..afc64ca 100644
+--- a/src/RtpVideoQueue.c
++++ b/src/RtpVideoQueue.c
+@@ -215,8 +215,20 @@ static int reconstructFrame(PRTP_VIDEO_QUEUE queue) {
+             // NB: We use totalPackets - neededPackets instead of just bufferParityPackets here because we require
+             // one extra parity shard for recovery if we're in FEC validation mode.
+             if (queue->missingPackets > totalPackets - neededPackets) {
+-                notifyFrameLost(queue->currentFrameNumber, true);
+-                queue->reportedLostFrame = true;
++                // Without reference frame invalidation, an early report can't be sent to
++                // the host: the depacketizer only drops its state and waits for an IDR
++                // frame. If late packets then complete this frame (for example a copy
++                // arriving over a second link), the whole frame and the frames after it
++                // are thrown away until the consecutive drop limit asks for an IDR frame.
++                // So the loss is predicted only when RFI is on. A frame that really is lost
++                // is still reported when the queue moves past it, as without a prediction.
++                if (isReferenceFrameInvalidationEnabled()) {
++                    notifyFrameLost(queue->currentFrameNumber, true);
++                    queue->reportedLostFrame = true;
++                }
++                else {
++                    queue->skippedLossPrediction = true;
++                }
+             }
+             else {
+                 // Assert that there are enough remaining packets to possibly recover this frame.
+@@ -228,6 +240,11 @@ static int reconstructFrame(PRTP_VIDEO_QUEUE queue) {
+         return -1;
+     }
+ 
++    if (queue->skippedLossPrediction) {
++        queue->skippedLossPrediction = false;
++        Limelog("Frame %u completed by late packets; kept without an IDR frame\n", queue->currentFrameNumber);
++    }
++
+     // If we make it here and reported a lost frame, we lied to the host. This can happen if we happen to get
+     // unlucky and this particular frame happens to be the one with OOS data, but it should almost never happen.
+     LC_ASSERT(queue->missingPackets <= queue->bufferParityPackets);
+@@ -700,6 +717,7 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
+         queue->missingPackets = 0;
+         queue->useFastQueuePath = true;
+         queue->reportedLostFrame = false;
++        queue->skippedLossPrediction = false;
+         queue->bufferDataPackets = (nvPacket->fecInfo & 0xFFC00000) >> 22;
+         queue->fecPercentage = (nvPacket->fecInfo & 0xFF0) >> 4;
+         queue->bufferParityPackets = (queue->bufferDataPackets * queue->fecPercentage + 99) / 100;
+diff --git a/src/RtpVideoQueue.h b/src/RtpVideoQueue.h
+index c9bce6f..c2f9e84 100644
+--- a/src/RtpVideoQueue.h
++++ b/src/RtpVideoQueue.h
+@@ -37,6 +37,7 @@ typedef struct _RTP_VIDEO_QUEUE {
+     uint32_t missingPackets; // # of holes behind receivedHighestSequenceNumber
+     bool useFastQueuePath;
+     bool reportedLostFrame;
++    bool skippedLossPrediction; // this frame looked lost, but without RFI it was not reported early
+ 
+     uint32_t currentFrameNumber;
+ 
+diff --git a/src/VideoDepacketizer.c b/src/VideoDepacketizer.c
+index 5456648..41b47b1 100644
+--- a/src/VideoDepacketizer.c
++++ b/src/VideoDepacketizer.c
+@@ -1153,6 +1153,12 @@ void notifyFrameLost(unsigned int frameNumber, bool speculative) {
+         // Notify the host that we lost this one
+         connectionDetectedFrameLoss(startFrameNumber, frameNumber);
+     }
++    else {
++        // An IDR frame is needed. Ask for it with the next frame that arrives whole,
++        // the same rule as for a frame the network dropped entirely, instead of only
++        // at the consecutive drop limit.
++        waitingForNextSuccessfulFrame = true;
++    }
+ }
+ 
+ // Add an RTP Packet to the queue

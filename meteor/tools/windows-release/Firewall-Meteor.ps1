@@ -17,11 +17,24 @@ param(
 #   -Check       Print "open" or "blocked: <reason>". No rights needed; Meteor
 #                runs this to tell the user when the Quest can't get through.
 $ErrorActionPreference = 'Stop'
-$group = 'Nightfall Meteor'
+$group = 'Nightfall Frame Meteor'
+# Up to 0.9.0-sf31 this port's rules were in upstream's group.
+$oldGroup = 'Nightfall Meteor'
 $programs = @(
-    @{ name = 'Nightfall Meteor'; path = (Join-Path $Root 'nightfall-meteor.exe') },
-    @{ name = 'Nightfall Meteor host'; path = (Join-Path $Root 'runtime\host\sunshine.exe') }
+    @{ name = 'Nightfall Frame Meteor'; path = (Join-Path $Root 'nightfall-meteor.exe') },
+    @{ name = 'Nightfall Frame Meteor host'; path = (Join-Path $Root 'runtime\host\sunshine.exe') }
 )
+# Steam Frame port: the copy that runs with administrator rights (Setup's
+# "Run Meteor as administrator" puts it in Program Files, marked
+# protected-copy) needs the same rules.
+# 0.9.0-sf36: in the install folder, as "administrator" (it was a folder of
+# its own beside it). Run from that copy, the install folder is its parent.
+$installRoot = if (Test-Path -LiteralPath (Join-Path $Root 'protected-copy')) { Split-Path -Parent $Root } else { $Root }
+$adminCopy = Join-Path $installRoot 'administrator'
+if ($adminCopy -ne $Root -and (Test-Path -LiteralPath (Join-Path $adminCopy 'protected-copy'))) {
+    $programs += @{ name = 'Nightfall Frame Meteor (administrator)'; path = (Join-Path $adminCopy 'nightfall-meteor.exe') }
+    $programs += @{ name = 'Nightfall Frame Meteor host (administrator)'; path = (Join-Path $adminCopy 'runtime\host\sunshine.exe') }
+}
 
 # Inbound rules that name exactly this program.
 function RulesFor([string]$path) {
@@ -80,8 +93,14 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]'Administrat
 }
 
 Get-NetFirewallRule -Group $group -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+# Rules left in the old group for programs that are gone (an earlier install
+# of this port); a rule for a program still there may be upstream's: kept.
+foreach ($rule in @(Get-NetFirewallRule -Group $oldGroup -ErrorAction SilentlyContinue)) {
+    $program = ($rule | Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue).Program
+    if ($program -and $program -ne 'Any' -and -not (Test-Path -LiteralPath $program)) { $rule | Remove-NetFirewallRule }
+}
 if ($Remove) {
-    Write-Host 'Removed the Nightfall Meteor firewall rules.'
+    Write-Host 'Removed the Nightfall Frame Meteor firewall rules.'
     exit 0
 }
 foreach ($program in $programs) {

@@ -1,4 +1,5 @@
 #include "curl_http_client.h"
+#include "server_identity.h"
 #include <cstring>
 #include <vector>
 #include <net/if.h>
@@ -74,6 +75,10 @@ HttpResponse CurlHttpClient::_perform(const std::string& url, const std::string&
         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
     }
 
+    if (!public_key_pins_.empty()) {
+        curl_easy_setopt(curl, CURLOPT_PINNEDPUBLICKEY, public_key_pins_.c_str());
+    }
+
     if (!client_cert_pem_.empty()) {
         curl_blob blob;
         blob.data = const_cast<void*>(static_cast<const void*>(client_cert_pem_.c_str()));
@@ -109,7 +114,7 @@ HttpResponse CurlHttpClient::_perform(const std::string& url, const std::string&
 
     if (res != CURLE_OK) {
         resp.status_code = -1;
-        resp.body = curl_easy_strerror(res);
+        resp.body = res == CURLE_SSL_PINNEDPUBKEYNOTMATCH ? HOST_IDENTITY_MISMATCH : curl_easy_strerror(res);
     } else {
         long code = 0;
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
@@ -139,6 +144,10 @@ void CurlHttpClient::set_client_cert(const std::string& cert_pem, const std::str
 
 void CurlHttpClient::set_server_cert_pin(const std::string& cert_pem) {
     server_cert_pem_ = cert_pem;
+}
+
+void CurlHttpClient::set_public_key_pins(const std::string& pins) {
+    public_key_pins_ = pins;
 }
 
 void CurlHttpClient::set_verify_peer(bool verify) {

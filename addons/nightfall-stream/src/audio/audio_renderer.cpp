@@ -144,12 +144,11 @@ void AudioRenderer::decode_and_play_sample(const char *sample_data, int sample_l
             // audio never produces the same packet twice in a row.
             repeat_run_++;
             repeated_packets_++;
-            if (repeat_run_ == 4) {
-                NF_LOG("AudioRenderer", "[AUDIO-REPEAT] sender is re-sending identical %d-byte audio packets (total %llu; playing them, muting is off)",
-                       sample_length, (unsigned long long)repeated_packets_);
-            }
-            // Muting disabled for testing: the streaming-device setting fixed
-            // the pause buzz, so play re-sent packets as they arrive.
+            // Logged after decoding, and only when the repeated packet is
+            // audible: silence at a fixed bit rate is also a run of identical
+            // packets, which would make this line fire on every pause.
+            // Re-sent packets are played as they arrive (not muted): the
+            // streaming-device setting already stops the pause buzz.
             if (false && repeat_run_ >= 2 && audio_backend_ && running_.load()) {
                 // Play silence for the re-sent packet instead of the loop.
                 float zeros[960 * 2] = {};
@@ -158,10 +157,11 @@ void AudioRenderer::decode_and_play_sample(const char *sample_data, int sample_l
                 return;
             }
         } else {
-            if (repeat_run_ >= 4) {
+            if (repeat_logged_) {
                 NF_LOG("AudioRenderer", "[AUDIO-REPEAT] run ended after %d identical packets", repeat_run_);
             }
             repeat_run_ = 0;
+            repeat_logged_ = false;
             prev_packet_.assign((const uint8_t *)sample_data, (const uint8_t *)sample_data + sample_length);
         }
         opus_data_buf_.resize(sample_length);
@@ -169,6 +169,21 @@ void AudioRenderer::decode_and_play_sample(const char *sample_data, int sample_l
         frames = opus_decoder_->decode(opus_data_buf_, samples_per_frame_);
     }
     if (frames <= 0) return;
+
+    if (repeat_run_ >= 4 && !repeat_logged_) {
+        const PackedFloat32Array &rp = opus_decoder_->get_last_pcm();
+        const int rn = frames * channels_;
+        float rpeak = 0.0f;
+        if (rp.size() >= rn) {
+            const float *rd = rp.ptr();
+            for (int i = 0; i < rn; i++) rpeak = fmaxf(rpeak, fabsf(rd[i]));
+        }
+        if (rpeak > 0.003f) { // about -50 dBFS: something that can be heard
+            repeat_logged_ = true;
+            NF_LOG("AudioRenderer", "[AUDIO-REPEAT] sender is re-sending identical %d-byte audio packets that can be heard (peak %.0f dBFS, total %llu; playing them, muting is off)",
+                   sample_length, 20.0 * log10((double)rpeak), (unsigned long long)repeated_packets_);
+        }
+    }
 
     {
         // Log gaps in the incoming audio and, for 3 s after one, the level of

@@ -1,0 +1,14 @@
+The Earth in the Artemis backgrounds
+
+The Earth in those scenes is cut from a NASA image: the Americas as NOAA's
+GOES-East satellite saw them on April 22, 2014 (11:45 UTC), made into an
+image by the NASA/NOAA GOES Project at NASA Goddard.
+
+    Credit: NASA/NOAA/GOES Project
+    https://www.nasa.gov/wp-content/uploads/2023/03/13989104603_c57e9de5cf_o.jpg
+
+Changes made: only the Earth's disc is used. Its brightness and its edge were
+changed, and it was turned to the tilt it has from the Moon and placed in a
+drawn scene. The land is described in NOTICE-moon-terrain.txt, the stars in
+NOTICE-stars.txt and the Milky Way in NOTICE-eso.txt.
+NASA and NOAA do not endorse this software.

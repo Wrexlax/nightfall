@@ -96,6 +96,7 @@ private:
     std::vector<uint8_t> prev_packet_;
     int repeat_run_ = 0;
     uint64_t repeated_packets_ = 0;
+    bool repeat_logged_ = false;  // This run was logged (it could be heard)
 };
 
 } // namespace godot

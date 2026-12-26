@@ -1,7 +1,7 @@
 class_name MeteorDepthReceiver
 extends RefCounted
 
-## Receives depth maps from Nightfall Meteor's depth port (see
+## Receives depth maps from Nightfall Frame Meteor's depth port (see
 ## meteor/src/depth_server.rs). On connecting it sends a key made for this
 ## connection; each message is then a 32-byte little-endian header and a
 ## zstd-compressed 8-bit map, encrypted (nightfall-stream's

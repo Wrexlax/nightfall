@@ -122,6 +122,17 @@ static func language_name(code: String) -> String:
 	var index := language_index(code)
 	return LANGUAGES[index]["name"] if index >= 0 else code
 
+## A word English uses for two things (Delete the key, and delete a profile).
+## The dictionaries hold the second as "Delete (profile)".
+static func meaning(text: String, of: String) -> String:
+	var key := "%s (%s)" % [text, of]
+	var shown := t(key)
+	return shown if shown != key else text
+
+## Capitals for the current language (Turkish writes i as İ and ı as I).
+static func upper(text: String) -> String:
+	return text.replace("i", "İ").to_upper() if _current == "tr" else text.to_upper()
+
 static func current() -> String:
 	return _current
 

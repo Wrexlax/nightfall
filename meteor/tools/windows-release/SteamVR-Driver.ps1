@@ -2,7 +2,7 @@ param([ValidateSet('Status','Register','Unregister')][string]$Action='Status',
     [string]$AppRoot=$PSScriptRoot,[string]$SteamVRRoot='',[switch]$Preview)
 # Per-user registration through Valve's installed tool. Never replace vrpaths.
 $ErrorActionPreference='Stop'
-$record=Join-Path $env:LOCALAPPDATA 'Nightfall Meteor\steamvr-driver-registration.json'
+$record=Join-Path $env:LOCALAPPDATA 'Nightfall Frame Meteor\steamvr-driver-registration.json'
 $driver=[IO.Path]::GetFullPath((Join-Path $AppRoot 'runtime\xr\steamvr')).TrimEnd('\')
 function SamePath([string]$Left,[string]$Right) {
     if(-not $Left -or -not $Right){return $false}

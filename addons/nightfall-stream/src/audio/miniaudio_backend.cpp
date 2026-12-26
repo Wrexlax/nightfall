@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cstring>
 #include <cstdio>
 #include <chrono>
 #include <thread>
@@ -28,25 +30,74 @@ void MiniaudioBackend::_ma_data_callback(ma_device *pDevice, void *pOutput, cons
         return;
     }
 
-    // Same behaviour as the original backend (play what is buffered, fill
-    // any shortfall with silence, keep at most ~40 ms queued), except the
-    // 40 ms trim now happens here on the reading side: trimming from the
-    // network thread raced with this callback over the read position.
+    // Play what is buffered and keep about target_ms_ queued. Steam Frame
+    // port: when more than that is queued, catch up by reading ~2% more
+    // than this callback plays and squeezing it in (inaudible), instead of
+    // cutting the extra out (a click each time). Only a backlog far beyond
+    // the target is still cut. A shortfall fades out and the next audio
+    // fades back in, instead of jumping to silence and back.
     const int ch = self->channels_ > 0 ? self->channels_ : 2;
     float *out = static_cast<float *>(pOutput);
     const size_t total_samples = (size_t)frameCount * ch;
-    const size_t max_buffered = (size_t)self->sample_rate_ * ch * (size_t)self->target_ms_.load(std::memory_order_relaxed) / 1000;
+    const int target_ms = self->target_ms_.load(std::memory_order_relaxed);
+    const size_t max_buffered = (size_t)self->sample_rate_ * ch * (size_t)target_ms / 1000;
+    const size_t far_behind = (size_t)self->sample_rate_ * ch * (size_t)(target_ms + 150) / 1000;
 
     size_t avail = self->ring_->read_available();
-    if (avail > max_buffered + total_samples) {
+    if (avail > far_behind + total_samples) {
         self->ring_->discard(avail - max_buffered - total_samples);
         self->trims_.fetch_add(1, std::memory_order_relaxed);
+        avail = self->ring_->read_available();
     }
 
-    size_t read = self->ring_->read(out, total_samples);
+    const size_t in_frames = catchup_frames(frameCount);
+    size_t read = 0;
+    if (avail > max_buffered + total_samples && frameCount >= 2 &&
+        in_frames * (size_t)ch <= self->catchup_buf_.size() && avail >= in_frames * (size_t)ch) {
+        const size_t got = self->ring_->read(self->catchup_buf_.data(), in_frames * (size_t)ch);
+        resample_linear(self->catchup_buf_.data(), got / (size_t)ch, out, frameCount, ch);
+        read = total_samples;
+        self->catchups_.fetch_add(1, std::memory_order_relaxed);
+    } else {
+        read = self->ring_->read(out, total_samples);
+    }
+
+    const size_t fade = 48;  // 1 ms at 48 kHz
+    if (self->fade_in_next_ && read > 0) {
+        const size_t n = std::min(fade, read / (size_t)ch);
+        for (size_t f = 0; f < n; ++f)
+            for (int c = 0; c < ch; ++c) out[f * ch + c] *= (float)(f + 1) / (float)(n + 1);
+        self->fade_in_next_ = false;
+    }
     if (read < total_samples) {
+        const size_t have = read / (size_t)ch;
+        const size_t n = std::min(fade, have);
+        for (size_t f = 0; f < n; ++f)
+            for (int c = 0; c < ch; ++c) out[(have - n + f) * ch + c] *= (float)(n - f) / (float)(n + 1);
         memset(out + read, 0, (total_samples - read) * sizeof(float));
         if (read > 0) self->underruns_.fetch_add(1, std::memory_order_relaxed);
+        self->fade_in_next_ = true;
+    }
+}
+
+size_t catchup_frames(size_t out_frames) {
+    return out_frames + out_frames / 48 + 1;
+}
+
+void resample_linear(const float *in, size_t in_frames, float *out, size_t out_frames, int ch) {
+    if (in_frames < 2 || out_frames < 2) {
+        for (size_t f = 0; f < out_frames; ++f)
+            for (int c = 0; c < ch; ++c) out[f * ch + c] = in_frames ? in[c] : 0.0f;
+        return;
+    }
+    const double step = (double)(in_frames - 1) / (double)(out_frames - 1);
+    for (size_t f = 0; f < out_frames; ++f) {
+        const double pos = step * (double)f;
+        size_t i = (size_t)pos;
+        if (i >= in_frames - 1) i = in_frames - 2;
+        const float t = (float)(pos - (double)i);
+        for (int c = 0; c < ch; ++c)
+            out[f * ch + c] = in[i * ch + c] + (in[(i + 1) * ch + c] - in[i * ch + c]) * t;
     }
 }
 
@@ -60,6 +111,7 @@ bool MiniaudioBackend::initialize(int sample_rate, int channels, int buffer_fram
     size_t pow2 = 1;
     while (pow2 < ring_size) pow2 <<= 1;
     ring_ = new SpscRingBuffer<float>(pow2);
+    catchup_buf_.assign((size_t)(buffer_frames > 0 ? buffer_frames : 1024) * 2 * (size_t)channels + 64 * (size_t)channels, 0.0f);
 
     device_ = new ma_device();
     ma_device_config config = ma_device_config_init(ma_device_type_playback);
@@ -69,12 +121,11 @@ bool MiniaudioBackend::initialize(int sample_rate, int channels, int buffer_fram
     config.periodSizeInFrames = (ma_uint32)buffer_frames;
     config.dataCallback = _ma_data_callback;
     config.pUserData = this;
-    // "virtual" + "sink" in the name: SteamOS leaves the stream out of its
-    // system spatializer (see the node.name patch in miniaudio.h).
-    // Plain stream name (test, 2026-11-08): "Nightfall virtual sink" made
-    // SteamOS skip Valve's spatializer (Moonlight XR's trick), but installing a
-    // build then left the headset volume buttons running away. Let SteamOS
-    // treat Nightfall like any other app and judge the sound by ear.
+    // A plain stream name. With "virtual" and "sink" in it SteamOS would leave
+    // the stream out of Valve's spatializer (Moonlight XR's trick; see the
+    // node.name patch in miniaudio.h), but the headset's volume buttons could
+    // then run away after an install. SteamOS treats Nightfall like any other
+    // app.
     config.pulse.pStreamNamePlayback = "Nightfall";
 
     ma_result result = ma_device_init(nullptr, &config, device_);
@@ -99,30 +150,6 @@ bool MiniaudioBackend::initialize(int sample_rate, int channels, int buffer_fram
     }
 
     initialized_.store(true);
-#if defined(__linux__) && !defined(__ANDROID__)
-    {
-        // Diagnostics: 10 s after playback starts, log how PipeWire routes our
-        // audio (is SteamOS's spatializer filter chain in the path?).
-        std::thread([] {
-            std::this_thread::sleep_for(std::chrono::seconds(10));
-            const char *cmd =
-                "(command -v pw-cli >/dev/null && pw-cli ls Node | grep -E 'id [0-9]+,|node.name|node.description|media.class|application.name|application.process.id|target.object'); "
-                "(command -v wpctl >/dev/null && wpctl status | sed -n '/^Audio/,/^Video/p'); "
-                "echo \"pid=$PPID\"";
-            FILE *f = popen(cmd, "r");
-            if (!f) { NF_LOG("MiniaudioBackend", "[AUDIO-NODES] popen failed"); return; }
-            char line[512];
-            int n = 0;
-            while (fgets(line, sizeof(line), f) && n < 400) {
-                size_t len = strlen(line);
-                while (len && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = 0;
-                NF_LOG("MiniaudioBackend", "[AUDIO-NODES] %s", line);
-                n++;
-            }
-            pclose(f);
-        }).detach();
-    }
-#endif
     NF_LOG("MiniaudioBackend", "Initialized: %dHz %dch, period=%d, backend=%s",
            sample_rate, channels, buffer_frames, ma_get_backend_name(device_->pContext->backend));
     return true;
@@ -195,10 +222,10 @@ int MiniaudioBackend::get_latency_ms() const {
 }
 
 std::string MiniaudioBackend::get_debug_stats() const {
-    char buf[128];
-    snprintf(buf, sizeof(buf), "target=%dms underruns=%llu trims=%llu overflows=%llu", target_ms_.load(),
+    char buf[160];
+    snprintf(buf, sizeof(buf), "target=%dms underruns=%llu trims=%llu overflows=%llu catchups=%llu", target_ms_.load(),
              (unsigned long long)underruns_.load(), (unsigned long long)trims_.load(),
-             (unsigned long long)overflows_.load());
+             (unsigned long long)overflows_.load(), (unsigned long long)catchups_.load());
     return buf;
 }
 

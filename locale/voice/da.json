@@ -200,6 +200,299 @@
 		],
 		"page down": [
 			"side ned"
+		],
+		"head lock tilt": [
+			"hovedlås hældning",
+			"hovedlås vippet"
+		],
+		"head lock level": [
+			"hovedlås lige",
+			"hovedlås oprejst"
+		],
+		"reset positions": [
+			"nulstil positioner",
+			"standardpositioner",
+			"nulstil skærmplacering"
+		],
+		"screen size #": [
+			"skærmstørrelse #",
+			"skærmbredde #"
+		],
+		"bigger screen": [
+			"større skærm",
+			"skærm større",
+			"forstør skærm"
+		],
+		"smaller screen": [
+			"mindre skærm",
+			"skærm mindre",
+			"formindsk skærm"
+		],
+		"screen distance #": [
+			"skærmafstand #",
+			"afstand til skærm #"
+		],
+		"hide screens": [
+			"skjul skærme",
+			"skjul alle skærme",
+			"gem skærme væk"
+		],
+		"show screens": [
+			"vis skærme",
+			"vis alle skærme"
+		],
+		"cursor size #": [
+			"markørstørrelse #"
+		],
+		"bigger cursor": [
+			"større markør",
+			"markør større",
+			"forstør markør"
+		],
+		"smaller cursor": [
+			"mindre markør",
+			"markør mindre",
+			"formindsk markør"
+		],
+		"hide pc cursor": [
+			"skjul pc markør",
+			"skjul musemarkør"
+		],
+		"show pc cursor": [
+			"vis pc markør",
+			"vis musemarkør"
+		],
+		"open display": [
+			"åbn skærm",
+			"fanen skærm"
+		],
+		"open picture": [
+			"åbn billede",
+			"fanen billede"
+		],
+		"open stream": [
+			"åbn stream",
+			"fanen stream"
+		],
+		"open ai 3d": [
+			"åbn ai 3d",
+			"åbn 3d"
+		],
+		"open control": [
+			"åbn styring",
+			"fanen styring"
+		],
+		"open buttons": [
+			"åbn knapper",
+			"fanen knapper"
+		],
+		"open screens": [
+			"åbn skærme",
+			"fanen skærme"
+		],
+		"advanced settings": [
+			"avancerede indstillinger",
+			"åbn indstillinger",
+			"indstillinger"
+		],
+		"headset page": [
+			"headset side",
+			"åbn headset",
+			"vis temperaturer"
+		],
+		"connection page": [
+			"forbindelsesside",
+			"åbn forbindelse",
+			"vis forbindelse"
+		],
+		"find stronger node": [
+			"find stærkere node",
+			"søg stærkere node",
+			"find bedre node"
+		],
+		"voice commands": [
+			"stemmekommandoer",
+			"hvad kan jeg sige",
+			"vis stemmekommandoer"
+		],
+		"licenses": [
+			"licenser",
+			"vis licenser"
+		],
+		"language": [
+			"sprog",
+			"åbn sprog",
+			"vis sprog"
+		],
+		"apply layout": [
+			"anvend layout",
+			"brug layout"
+		],
+		"save layout": [
+			"gem layout"
+		],
+		"next layout": [
+			"næste layout",
+			"andet layout"
+		],
+		"layout #": [
+			"layout #"
+		],
+		"brightness #": [
+			"lysstyrke #"
+		],
+		"contrast #": [
+			"kontrast #"
+		],
+		"gamma #": [
+			"gamma #"
+		],
+		"sharpen #": [
+			"skarphed #"
+		],
+		"sharpen off": [
+			"skarphed fra"
+		],
+		"custom buttons on": [
+			"egne knapper til",
+			"mine knapper til"
+		],
+		"custom buttons off": [
+			"egne knapper fra",
+			"mine knapper fra"
+		],
+		"volume # db": [
+			"lydstyrke # decibel",
+			"lydstyrke # db"
+		],
+		"volume normal": [
+			"normal lydstyrke",
+			"lydstyrke normal",
+			"nulstil lydstyrke"
+		],
+		"windows dictation": [
+			"windows diktering",
+			"diktering",
+			"diktér"
+		],
+		"arrow up": [
+			"pil op",
+			"opadpil"
+		],
+		"arrow down": [
+			"pil ned",
+			"nedadpil"
+		],
+		"arrow left": [
+			"pil venstre",
+			"venstrepil"
+		],
+		"arrow right": [
+			"pil højre",
+			"højrepil"
+		],
+		"home key": [
+			"home tast"
+		],
+		"end key": [
+			"end tast"
+		],
+		"insert key": [
+			"insert tast"
+		],
+		"space": [
+			"mellemrum",
+			"mellemrumstast"
+		],
+		"caps lock": [
+			"caps lock"
+		],
+		"back tab": [
+			"shift tab",
+			"tilbage tab"
+		],
+		"control alt delete": [
+			"control alt delete",
+			"ctrl alt delete"
+		],
+		"snap left": [
+			"fastgør vindue til venstre",
+			"vindue til venstre"
+		],
+		"snap right": [
+			"fastgør vindue til højre",
+			"vindue til højre"
+		],
+		"maximize": [
+			"maksimér",
+			"maksimer",
+			"maksimer vindue"
+		],
+		"minimize": [
+			"minimér",
+			"minimer",
+			"minimer vindue"
+		],
+		"full screen": [
+			"fuld skærm",
+			"fuldskærm",
+			"afslut fuld skærm"
+		],
+		"move to left monitor": [
+			"til venstre skærm",
+			"vindue til venstre skærm",
+			"venstre skærm"
+		],
+		"move to right monitor": [
+			"til højre skærm",
+			"vindue til højre skærm",
+			"højre skærm"
+		],
+		"task view": [
+			"opgavevisning"
+		],
+		"clipboard history": [
+			"udklipsholder",
+			"udklipshistorik",
+			"vis udklipsholder"
+		],
+		"emoji": [
+			"emoji",
+			"emojier"
+		],
+		"play pause": [
+			"afspil pause",
+			"afspil",
+			"pause"
+		],
+		"next track": [
+			"næste nummer",
+			"næste sang",
+			"spring sang over"
+		],
+		"previous track": [
+			"forrige nummer",
+			"forrige sang"
+		],
+		"stop playback": [
+			"stop afspilning",
+			"stop musikken",
+			"stop videoen"
+		],
+		"pc volume up": [
+			"skru op for pc",
+			"pc lydstyrke op",
+			"computer højere"
+		],
+		"pc volume down": [
+			"skru ned for pc",
+			"pc lydstyrke ned",
+			"computer lavere"
+		],
+		"pc mute": [
+			"slå lyden fra på pc",
+			"pc lydløs",
+			"gør pc lydløs"
 		]
 	},
 	"typing": {
@@ -237,5 +530,12 @@
 		"note": "Hold din stemmeknap nede og sig en kommando for sig selv.",
 		"note_prefix": "Begynd hver kommando med “Nightfall”.",
 		"note_off": "Stemmekommandoer er slået fra: alt, hvad du siger, bliver skrevet."
-	}
+	},
+	"units": [
+		"procent",
+		"meter",
+		"m"
+	],
+	"numbers": {"nul": 0, "to": 2, "tre": 3, "fire": 4, "fem": 5, "seks": 6, "syv": 7, "otte": 8, "ni": 9, "ti": 10, "elleve": 11, "tolv": 12, "tretten": 13, "fjorten": 14, "femten": 15, "seksten": 16, "sytten": 17, "atten": 18, "nitten": 19, "tyve": 20, "enogtyve": 21, "toogtyve": 22, "treogtyve": 23, "fireogtyve": 24, "femogtyve": 25, "seksogtyve": 26, "syvogtyve": 27, "otteogtyve": 28, "niogtyve": 29, "tredive": 30, "enogtredive": 31, "toogtredive": 32, "treogtredive": 33, "fireogtredive": 34, "femogtredive": 35, "seksogtredive": 36, "syvogtredive": 37, "otteogtredive": 38, "niogtredive": 39, "fyrre": 40, "enogfyrre": 41, "toogfyrre": 42, "treogfyrre": 43, "fireogfyrre": 44, "femogfyrre": 45, "seksogfyrre": 46, "syvogfyrre": 47, "otteogfyrre": 48, "niogfyrre": 49, "halvtreds": 50, "enoghalvtreds": 51, "tooghalvtreds": 52, "treoghalvtreds": 53, "fireoghalvtreds": 54, "femoghalvtreds": 55, "seksoghalvtreds": 56, "syvoghalvtreds": 57, "otteoghalvtreds": 58, "nioghalvtreds": 59, "treds": 60, "enogtreds": 61, "toogtreds": 62, "treogtreds": 63, "fireogtreds": 64, "femogtreds": 65, "seksogtreds": 66, "syvogtreds": 67, "otteogtreds": 68, "niogtreds": 69, "halvfjerds": 70, "enoghalvfjerds": 71, "tooghalvfjerds": 72, "treoghalvfjerds": 73, "fireoghalvfjerds": 74, "femoghalvfjerds": 75, "seksoghalvfjerds": 76, "syvoghalvfjerds": 77, "otteoghalvfjerds": 78, "nioghalvfjerds": 79, "firs": 80, "enogfirs": 81, "toogfirs": 82, "treogfirs": 83, "fireogfirs": 84, "femogfirs": 85, "seksogfirs": 86, "syvogfirs": 87, "otteogfirs": 88, "niogfirs": 89, "halvfems": 90, "enoghalvfems": 91, "tooghalvfems": 92, "treoghalvfems": 93, "fireoghalvfems": 94, "femoghalvfems": 95, "seksoghalvfems": 96, "syvoghalvfems": 97, "otteoghalvfems": 98, "nioghalvfems": 99, "ethundrede": 100, "ethundrede og ti": 110, "ethundrede og tyve": 120, "ethundrede og femogtyve": 125, "ethundrede og tredive": 130, "ethundrede og fyrre": 140, "ethundrede og halvtreds": 150, "ethundrede og treds": 160, "ethundrede og halvfjerds": 170, "ethundrede og femoghalvfjerds": 175, "ethundrede og firs": 180, "ethundrede og halvfems": 190, "tohundrede": 200, "tohundrede og ti": 210, "tohundrede og tyve": 220, "tohundrede og femogtyve": 225, "tohundrede og tredive": 230, "tohundrede og fyrre": 240, "tohundrede og halvtreds": 250, "tohundrede og treds": 260, "tohundrede og halvfjerds": 270, "tohundrede og femoghalvfjerds": 275, "tohundrede og firs": 280, "tohundrede og halvfems": 290, "trehundrede": 300, "trehundrede og ti": 310, "trehundrede og tyve": 320, "trehundrede og femogtyve": 325, "trehundrede og tredive": 330, "trehundrede og fyrre": 340, "trehundrede og halvtreds": 350, "trehundrede og treds": 360, "trehundrede og halvfjerds": 370, "trehundrede og femoghalvfjerds": 375, "trehundrede og firs": 380, "trehundrede og halvfems": 390, "firehundrede": 400},
+	"languages": {"engelsk": "english", "tysk": "german", "nederlandsk": "dutch", "afrikaans": "afrikaans", "svensk": "swedish", "dansk": "danish", "norsk": "norwegian", "bokmål": "norwegian", "finsk": "finnish", "fransk": "french", "spansk": "spanish", "italiensk": "italian", "portugisisk": "portuguese", "polsk": "polish", "tjekkisk": "czech", "russisk": "russian", "ukrainsk": "ukrainian", "tyrkisk": "turkish", "japansk": "japanese", "koreansk": "korean", "forenklet kinesisk": "simplified chinese", "kinesisk": "simplified chinese", "traditionelt kinesisk": "traditional chinese"}
 }

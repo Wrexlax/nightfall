@@ -9,7 +9,9 @@
 
 #include "nf_log.h"
 #include "network/usb_link_bridge.h"
+#include "network/server_identity.h"
 
+#include <cstring>
 #include <thread>
 #include <chrono>
 
@@ -187,6 +189,14 @@ void NightfallComputerManager::_on_pair_request_completed(int code, PackedByteAr
     // HTTP serverinfo identifies a server but cannot prove that our saved
     // client certificate remains authorized. Sunshine only supplies PairStatus
     // on authenticated HTTPS. A reset host must get the PIN flow again.
+    // A saved PC whose key has changed (its streaming host was reinstalled,
+    // for example): pair with the PIN again.
+    if (step == 6 && code <= 0 && error.begins_with(nightfall::HOST_IDENTITY_MISMATCH)) {
+        NF_LOG("NightfallPair", "Saved pairing: the host's key isn't the one saved; requesting a new PIN pairing");
+        pair_state = PAIR_STAGE_1_GET_CERT;
+        _step_pair();
+        return;
+    }
     if (step == 6 && code > 0) {
         xml = body.get_string_from_utf8();
         if (code == 200 && _extract_xml_value(xml, "PairStatus") == "1" &&
@@ -345,6 +355,7 @@ void NightfallComputerManager::_on_pair_request_completed(int code, PackedByteAr
                 return;
             }
 
+            server_response_hash = resp_dec.slice(0, 32);
             server_challenge = resp_dec.slice(32, 48);
 
             NF_LOG("NightfallPair", "Stage 2 done, moving to STAGE_3_SERVER_RESPONSE");
@@ -355,8 +366,40 @@ void NightfallComputerManager::_on_pair_request_completed(int code, PackedByteAr
         case 3: {
             String pairing_secret_hex = _extract_xml_value(xml, "pairingsecret");
             PackedByteArray pairing_secret = _hex_to_bytes(pairing_secret_hex);
-            if (pairing_secret.size() >= 16) {
-                server_secret = pairing_secret.slice(0, 16);
+            // As Moonlight does: the host signs its secret with the key of
+            // the certificate it sent in stage 1, and its stage 2 hash covers
+            // our challenge, that certificate's signature and the secret.
+            if (pairing_secret.size() <= 16) {
+                pair_state = PAIR_ERROR;
+                if (parent_node_) { parent_node_->call("_on_pair_completed", false, "The PC sent no pairing secret."); }
+                return;
+            }
+            server_secret = pairing_secret.slice(0, 16);
+            {
+                std::string cert = server_cert_pem.utf8().get_data();
+                PackedByteArray sig = pairing_secret.slice(16);
+                std::vector<uint8_t> secret_v(server_secret.ptr(), server_secret.ptr() + server_secret.size());
+                std::vector<uint8_t> sig_v(sig.ptr(), sig.ptr() + sig.size());
+                if (!nightfall::verify_sha256_signature(cert, secret_v, sig_v)) {
+                    NF_LOG("NightfallPair", "Stage 3: the host's signature doesn't match its certificate; pairing stopped");
+                    pair_state = PAIR_ERROR;
+                    if (parent_node_) { parent_node_->call("_on_pair_completed", false, "Pairing stopped: the reply couldn't be proven to come from the PC. Something on the network may be in between. Try again."); }
+                    return;
+                }
+                std::vector<uint8_t> cert_sig = nightfall::certificate_signature(cert);
+                PackedByteArray expected;
+                expected.append_array(client_secret_random);
+                PackedByteArray cert_sig_p;
+                cert_sig_p.resize((int)cert_sig.size());
+                if (!cert_sig.empty()) memcpy(cert_sig_p.ptrw(), cert_sig.data(), cert_sig.size());
+                expected.append_array(cert_sig_p);
+                expected.append_array(server_secret);
+                if (cert_sig.empty() || _sha256(expected) != server_response_hash) {
+                    NF_LOG("NightfallPair", "Stage 3: the host's challenge hash doesn't match (wrong PIN, or not the PC); pairing stopped");
+                    pair_state = PAIR_ERROR;
+                    if (parent_node_) { parent_node_->call("_on_pair_completed", false, "Pairing stopped: the PIN didn't match. Try again."); }
+                    return;
+                }
             }
 
             pair_state = PAIR_STAGE_4_CLIENT_SECRET;
@@ -646,6 +689,16 @@ void NightfallComputerManager::_on_launch_serverinfo_completed(int code, PackedB
         if ((int64_t)h["id"] == (int64_t)ctx.get("host_id", -1) &&
                 String(h.get("server_unique_id", "")) == _extract_xml_value(xml, "uniqueid")) {
             _remember_host_name(h, _extract_xml_value(xml, "hostname"));
+            // The PC's network card address, for Wake PC. Sunshine's family
+            // gives it only over the paired (HTTPS) request, and the pairing
+            // request is plain HTTP, so a PC paired here never had it saved.
+            String mac = _extract_xml_value(xml, "mac");
+            if (!mac.is_empty() && mac != "00:00:00:00:00:00" && String(h.get("mac", "")) != mac) {
+                Dictionary update_data;
+                update_data["mac"] = mac;
+                config_manager->update_host(h["id"], update_data);
+                NF_LOG("ComputerManager", "Saved the PC's network address for Wake PC");
+            }
             break;
         }
     }
@@ -1009,6 +1062,39 @@ void NightfallComputerManager::_on_prelaunch_manifest_completed(int code, Packed
     callback.call(Dictionary());
 }
 
+// Clipboard sharing (from upstream Nightfall 69283512): reads or sets the
+// host's clipboard through its paired /actions/clipboard API. The text is
+// never logged.
+void NightfallComputerManager::request_clipboard(int host_id, bool write, String text, Callable callback) {
+    String ip;
+    int port = 47984;
+    if (config_manager.is_valid()) {
+        Array hosts = config_manager->get_hosts();
+        for (int i = 0; i < hosts.size(); i++) {
+            Dictionary host = hosts[i];
+            if ((int64_t)host["id"] == host_id) { ip = _host_address(host); port = host.get("https_port", 47984); break; }
+        }
+    }
+    if (ip.is_empty() || !http_requester || text.to_utf8_buffer().size() > 65536) {
+        Dictionary result; result["ok"] = false; result["status"] = 0;
+        if (callback.is_valid()) callback.call(result);
+        return;
+    }
+    Dictionary headers; headers["Content-Type"] = "text/plain; charset=utf-8";
+    String url = "https://" + _bracket_host(ip) + ":" + String::num_int64(port) + "/actions/clipboard?uniqueid=" + unique_id + "&uuid=" + _get_uuid() + "&type=text";
+    http_requester->request(url, write ? "POST" : "GET", write ? text.to_utf8_buffer() : PackedByteArray(), headers, _get_ssl_options(),
+        callable_mp(this, &NightfallComputerManager::_on_clipboard_completed).bind(Variant(callback)), 3000);
+}
+
+void NightfallComputerManager::_on_clipboard_completed(int code, PackedByteArray body, Dictionary headers, String error, Callable callback) {
+    if (!callback.is_valid()) return;
+    Dictionary result;
+    result["ok"] = code == 200 && body.size() <= 65536;
+    result["status"] = code;
+    if (code == 200 && body.size() <= 65536) result["text"] = body.get_string_from_utf8();
+    callback.call(result);
+}
+
 void NightfallComputerManager::set_cursor_visible(int host_id, bool visible, Callable callback) {
     if (!config_manager.is_valid()) return;
     Array hosts = config_manager->get_hosts();
@@ -1284,6 +1370,17 @@ Dictionary NightfallComputerManager::_get_ssl_options() {
     opts["client_cert"] = keys["certificate"];
     opts["client_key"] = keys["key"];
     opts["verify_peer"] = false;
+    // The host must hold the key of a certificate saved when a PC was
+    // paired (or, mid-pairing, the one just proven with the PIN).
+    Array host_certs;
+    Array hosts = config_manager->get_hosts();
+    for (int i = 0; i < hosts.size(); i++) {
+        Dictionary h = hosts[i];
+        String cert = h.get("srvcert", "");
+        if (!cert.is_empty()) host_certs.append(cert);
+    }
+    if (pair_state == PAIR_STAGE_5_HTTPS_CHALLENGE && !server_cert_pem.is_empty()) host_certs.append(server_cert_pem);
+    if (!host_certs.is_empty()) opts["host_certs"] = host_certs;
 
     NF_LOG("NightfallPair", "_get_ssl_options: cert_len=%d key_len=%d", String(keys["certificate"]).length(), String(keys["key"]).length());
     return opts;
@@ -1307,5 +1404,6 @@ void NightfallComputerManager::_bind_methods() {
     ClassDB::bind_method(D_METHOD("stop_stream_at", "ip", "port", "callback"), &NightfallComputerManager::stop_stream_at);
     ClassDB::bind_method(D_METHOD("cancel_host_stream", "host_id", "ip", "port"), &NightfallComputerManager::cancel_host_stream, DEFVAL(47984));
     ClassDB::bind_method(D_METHOD("set_cursor_visible", "host_id", "visible", "callback"), &NightfallComputerManager::set_cursor_visible);
+    ClassDB::bind_method(D_METHOD("request_clipboard", "host_id", "write", "text", "callback"), &NightfallComputerManager::request_clipboard);
     ClassDB::bind_method(D_METHOD("fetch_display_manifest", "host_id", "callback", "query"), &NightfallComputerManager::fetch_display_manifest, DEFVAL(String()));
 }

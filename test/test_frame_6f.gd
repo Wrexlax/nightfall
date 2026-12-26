@@ -56,7 +56,7 @@ func _bumpers_in_tables() -> void:
 func _foveation() -> void:
 	assert(SettingsController.FOVEATION_LABELS == ["Off", "Low", "Medium", "High"])
 	assert(AppSettings.new().frame_foveation == 0)  # off until chosen
-	assert("Foveation" in VoiceMenu.OFF_AND_MORE)
+	assert(VoiceMenu.CHOICES["Foveation"] == SettingsController.FOVEATION_LABELS)
 	# The saved value keeps the name and place nightfall.sh reads it by.
 	var config := ConfigFile.new()
 	var settings := AppSettings.new()

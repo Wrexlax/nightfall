@@ -7,6 +7,7 @@ func _init(): _run.call_deferred()
 
 func _run():
 	var owner := Fixture.FakeMain.new()
+	owner.screen_sources = Fixture.FakeSources.new()
 	owner.primary_screen = VRScreen.new()
 	owner.primary_screen._comp_cyl_radius = 3.0
 	var viewport := SubViewport.new()

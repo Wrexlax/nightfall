@@ -16,6 +16,42 @@ func create_backgrounds():
 		if bg:
 			bg.visible = (i == active_bg)
 
+## Steam Frame: Ash, Snow and Data over the room with Passthrough on
+## and PT Fade above 0, as Night Sky is: each speck adds its light at the PT
+## Fade strength (premultiplied, alpha 0, so the room still shows around and
+## behind it, dimmed by PT Fade as with Black). `amount` 0..1; -1 puts the
+## ordinary look back. The shaders are copies of the backgrounds' own, made
+## here, so the ordinary ones are untouched.
+static var _over_room_cache := {}
+static func over_room_shader(base: Shader) -> Shader:
+	if _over_room_cache.has(base.code):
+		return _over_room_cache[base.code]
+	var code := base.code.replace("render_mode unshaded,", "render_mode unshaded, blend_premul_alpha,")
+	code = code.replace(";\n\nvoid fragment()", ";\nuniform float fade = 0.5;\n\nvoid fragment()")
+	var end := code.rstrip("\n ").length() - 1 # the fragment's closing brace
+	code = code.substr(0, end) + "\tALBEDO = ALBEDO * ALPHA * fade;\n\tEMISSION = vec3(0.0);\n\tALPHA = 0.0;\n}\n"
+	var sh := Shader.new()
+	sh.code = code
+	_over_room_cache[base.code] = sh
+	return sh
+
+func set_over_room(amount: float) -> void:
+	for name in main.bg_names:
+		var bg = main.get_node_or_null(name)
+		if bg == null or bg.draw_pass_1 == null:
+			continue
+		var mat = bg.draw_pass_1.material
+		if not (mat is ShaderMaterial):
+			continue
+		if not mat.has_meta("nf_shader"):
+			mat.set_meta("nf_shader", mat.shader)
+		var own: Shader = mat.get_meta("nf_shader")
+		var want: Shader = over_room_shader(own) if amount >= 0.0 else own
+		if mat.shader != want:
+			mat.shader = want
+		if amount >= 0.0:
+			mat.set_shader_parameter("fade", amount)
+
 func hide_all():
 	for name in main.bg_names:
 		var bg = main.get_node_or_null(name)
@@ -89,6 +125,13 @@ func _create_snow(parent: Node = null, capture_mode: bool = false) -> GPUParticl
 	particles.randomness = 1.0
 	particles.fixed_fps = 30
 	particles.local_coords = true
+	# The box the renderer tests against the view to decide whether to
+	# draw the snow at all. Godot's default is 8 m across around the emitter,
+	# which sits 10 m overhead (bg_offsets), so looking down past it hid
+	# every flake at once. The flakes fall from there for 15 s (up to about
+	# 130 m with gravity), so the box covers all of that, with the head
+	# inside it.
+	particles.visibility_aabb = AABB(Vector3(-30, -140, -30), Vector3(60, 150, 60))
 	particles.visible = false
 	var mat = ParticleProcessMaterial.new()
 	mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX

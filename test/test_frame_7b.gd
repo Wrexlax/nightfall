@@ -75,22 +75,25 @@ func _auto_rate() -> void:
 	# (54 to 72 ms) 13 down to the floor, an unknown time the ceiling.
 	assert(FrameDepthAutoRate.model_ceiling(20.0) == 20)
 	assert(FrameDepthAutoRate.model_ceiling(61.0) == 13)
-	assert(FrameDepthAutoRate.model_ceiling(72.0) == 12)
+	assert(FrameDepthAutoRate.model_ceiling(72.0) == 11)
 	assert(FrameDepthAutoRate.model_ceiling(0.0) == 20)
-	assert(FrameDepthAutoRate.model_ceiling(400.0) == FrameDepthAutoRate.FLOOR_HZ)
+	# No floor of 12 any more: a slow model gets 80% of what it can make (1 at least).
+	assert(FrameDepthAutoRate.model_ceiling(111.0) == 7 and FrameDepthAutoRate.model_ceiling(5000.0) == 1)
+	assert(FrameDepthAutoRate.model_ceiling(100.0, true) == 5 and FrameDepthAutoRate.model_ceiling(30.0, true) == 16)
 	var auto := FrameDepthAutoRate.new()
 	auto.reset()
 	assert(auto.rate() == 20)
 	# Holding 90 of 90 with a fast model: nothing changes.
 	for i in 5:
 		assert(auto.on_sample(90.0, 90.0, 20.0) == -1)
-	# A second short of the rate: a quarter off. Another: down to the floor, and no further.
+	# A second short of the rate: a quarter off. Another, and another: down to the pacer's own floor (10), and no further.
 	assert(auto.on_sample(70.0, 90.0, 20.0) == 15)
-	assert(auto.on_sample(70.0, 90.0, 20.0) == 12)
+	assert(auto.on_sample(70.0, 90.0, 20.0) == 11)
+	assert(auto.on_sample(70.0, 90.0, 20.0) == 10)
 	assert(auto.on_sample(70.0, 90.0, 20.0) == -1)
-	assert(auto.rate() == 12)
+	assert(auto.rate() == 10)
 	# Good seconds bring it back, slowly, and never past the ceiling.
-	var seen := 12
+	var seen := 10
 	for i in 40:
 		var next := auto.on_sample(90.0, 90.0, 20.0)
 		if next > 0:
@@ -100,6 +103,9 @@ func _auto_rate() -> void:
 	# The slow model caps it whatever the frame rate does.
 	assert(auto.on_sample(90.0, 90.0, 61.0) == 13)
 	assert(auto.rate() == 13)
+	# And the heat share while the model's chip is slowing.
+	assert(auto.on_sample(90.0, 90.0, 61.0, true) == 8)
+	assert(auto.on_sample(90.0, 90.0, 111.0) == 7)
 	# How many pictures the PC sends plays no part (7i): a still desktop sends
 	# few, and Auto took that for the headset falling behind.
 	auto.reset()

@@ -1,5 +1,6 @@
 #include "http_requester.h"
 #include "curl_http_client.h"
+#include "server_identity.h"
 #include <godot_cpp/variant/utility_functions.hpp>
 
 using namespace godot;
@@ -25,6 +26,20 @@ void HttpRequester::request(String url, String method, PackedByteArray body, Dic
         if (!ca.is_empty()) {
             client->set_server_cert_pin(ca.utf8().get_data());
         }
+    }
+
+    // The saved certificates of paired hosts: the host must hold one of
+    // their keys (see server_identity.h).
+    if (ssl_options.has("host_certs")) {
+        Array certs = ssl_options["host_certs"];
+        std::string pins;
+        for (int i = 0; i < certs.size(); ++i) {
+            std::string pin = nightfall::public_key_pin(String(certs[i]).utf8().get_data());
+            if (pin.empty()) continue;
+            if (!pins.empty()) pins += ";";
+            pins += pin;
+        }
+        client->set_public_key_pins(pins);
     }
 
     bool verify_peer = ssl_options.get("verify_peer", true);

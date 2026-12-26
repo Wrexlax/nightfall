@@ -25,29 +25,31 @@ func _initialize() -> void:
 		for option in row["options"]:
 			assert(not where.has(option["field"]), "%s is in two rows" % option["field"])
 			where[option["field"]] = row["node_name"]
-	assert(titles == ["View & Feel", "Screen Position", "Menu & Keyboard Position", "Voice & Microphone",
-		"Connection", "General", "About"], str(titles))
-	assert(not where.has(&"_ui_second_link_btn"), "Stream Link has left Advanced Settings")
+	assert(titles == ["Screen", "Screen Position", "Menu & Keyboard Position", "Controllers & Cursor", "Colors", "Game Mode", "Performance", "Performance Safeguards",
+		"Legacy Options", "Voice & Microphone", "Connection", "General", "About"], str(titles))
+	assert(where[&"_ui_safeguards_btn"] == &"SettingsHeadsetMoreRow" and where[&"_ui_legacy_btn"] == &"SettingsHeadsetMoreRow")
+	assert(where[&"_ui_camera_limit_btn"] == &"SettingsSafeguardsRow" and where[&"_ui_bg_guard_btn"] == &"SettingsSafeguardsRow") # 
+	assert(not where.has(&"_ui_second_link_btn"), "Stream Connection has left Advanced Settings")
 	var on_stream := false
 	for row in MenuSchema.get_tab(&"stream")["rows"]:
 		for option in row["options"]:
 			on_stream = on_stream or option["field"] == &"_ui_second_link_btn"
-	assert(on_stream, "Stream Link is on the Stream tab")
+	assert(on_stream, "Stream Connection is on the Stream tab")
 	assert(where[&"_ui_3d_cursor_position_btn"] == &"SettingsGeneralRow", "AI 3D's one option has no category to itself")
-	assert(where[&"_ui_icon_backdrop_btn"] == &"SettingsViewRow")
+	assert(where[&"_ui_icon_backdrop_btn"] == &"SettingsViewRow") # With the screen's options
 	# 8t: Head Lock and Bezel changed places. Head Lock ends the Display
 	# tab's first row, where Bezel was; Bezel has Head Lock's old place.
 	assert(not where.has(&"_ui_head_lock_btn"), "Head Lock has left Advanced Settings")
 	assert(where[&"_ui_bezel_btn"] == &"SettingsViewRow")
 	var first_row: Array = MenuSchema.get_tab(&"display")["rows"][0]["options"].map(func(o): return o["field"])
-	assert(first_row.back() == &"_ui_head_lock_btn" and not first_row.has(&"_ui_bezel_btn") and first_row.size() == 5, str(first_row))
+	assert(first_row.back() == &"_ui_head_lock_btn" and not first_row.has(&"_ui_bezel_btn") and first_row.size() == 4 and not first_row.has(&"_ui_pt_btn"), str(first_row)) # Passthrough moved to the Picture tab
 	for row in rows:
 		if row["node_name"] == &"SettingsViewRow":
-			assert(row["options"].map(func(o): return o["field"]) == [&"_ui_recenter_btn", &"_ui_bezel_btn", &"_ui_haptics_btn", &"_ui_icon_backdrop_btn"])
+			assert(row["options"].map(func(o): return o["field"]) == [&"_ui_recenter_btn", &"_ui_bezel_btn", &"_ui_bar_hide_btn", &"_ui_icon_backdrop_btn", &"_ui_eye_res_btn"]) # Screen, Screen Res
 		assert(not row["options"].is_empty() or row.get("title", "") != "", "an empty row of upstream's was left behind: %s" % row["node_name"])
 	assert(where[&"_ui_voice_commands_btn"] == &"SettingsVoiceRow")
 	assert(where[&"_ui_microphone_btn"] == &"SettingsVoiceMoreRow" and where[&"_ui_mic_key_btn"] == &"SettingsVoiceMoreRow")
-	assert(where[&"_ui_stats_btn"] == &"SettingsGeneralRow")
+	assert(where[&"_ui_stats_btn"] == &"SettingsHeadsetRow" and where[&"_ui_dashboard_icon_btn"] == &"SettingsGeneralRow") # 
 	# The rows other code looks up by name are still there.
 	for needed in [&"SettingsVoiceRow", &"SettingsAboutRow", &"SettingsGeneralRow"]:
 		assert(rows.any(func(row): return row["node_name"] == needed), "%s is gone" % needed)
@@ -67,19 +69,19 @@ func _initialize() -> void:
 	for option in control_rows[0]["options"]:
 		if option.get("visible", true):
 			shown_first.append(option["label"])
-	assert(shown_first == ["Cursor Type", "Cursor Follow", "Cursor Steady", "Cursor Off Screen", "Pointer Ray"], str(shown_first))
+	assert(shown_first == ["Cursor Type", "Cursor Follow", "Cursor Steady", "Hide PC Cursor", "Pointer Ray"], str(shown_first))
 	var shown_second: Array = []
 	for option in control_rows[1]["options"]:
 		if option.get("visible", true):
 			shown_second.append(option["label"])
 	assert(shown_second.size() == shown_first.size() and shown_second[-1] == "Controller Models", str(shown_second))
-	# Picture: the picture's look on top, how the screen is drawn below.
+	# Picture: how the screen is drawn on top, the picture's look below.
 	var picture_rows: Array = MenuSchema.get_tab(&"picture")["rows"]
 	var picture: Array = []
 	for row in picture_rows:
 		picture.append(row["options"].filter(func(o): return o.get("visible", true)).map(func(o): return o["label"]))
-	assert(picture[0] == ["Brightness", "Contrast", "Gamma", "Sharpen", "Foveation"], str(picture))
-	assert(picture[1] == ["Flat Screen", "Flat Screen Detail", "Curved Filter", "PT Fade"], str(picture))
+	assert(picture[0] == ["Passthrough", "PT Fade", "Background"], str(picture))
+	assert(picture[1] == ["Brightness", "Contrast", "Gamma", "Sharpen"], str(picture))
 	MenuSchema._IS_FRAME = was
 
 	# The Voice Commands list: every row keeps to the page (1400 wide, 24 px
@@ -170,16 +172,28 @@ func _initialize() -> void:
 	assert(checked > 800, "the notices were read: %d" % checked)
 	assert(problems.is_empty(), "\n".join(problems))
 
-	# A first start on the Frame: the starting choices agreed 2026-11-17.
+	# A first start on the Frame: the port's starting choices.
 	var fresh := AppSettings.new()
 	FrameDefaults.apply(fresh, true, true)
-	assert(not fresh.bezel_enabled and fresh.ambient_color == 4 and fresh.frame_curve_amount == 0 and not fresh.icon_backdrop)
-	assert(fresh.cursor_mode == AppSettings.CURSOR_MODE_HIDDEN and fresh.cursor_follow and not fresh.sleep_when_put_down, "PC Cursor, Cursor Follow: Standard")
-	assert(fresh.pointer_steady == 2 and fresh.haptics == 2 and not fresh.keyboard_follows_screen)
+	assert(not fresh.bezel_enabled and fresh.ambient_color == 5 and fresh.frame_curve_amount == 0 and fresh.icon_backdrop)
+	assert(fresh.cursor_mode == AppSettings.CURSOR_MODE_HIDDEN and fresh.cursor_follow and not fresh.sleep_when_put_down and fresh.frame_cursor_by_host, "PC Cursor, Cursor Follow: Standard, until a host is known")
+	assert(fresh.pointer_steady == 3 and fresh.haptics == 2 and not fresh.keyboard_follows_screen)
 	assert(is_equal_approx(fresh.screen_start_distance, 6.0) and is_equal_approx(FrameDefaults.SCREEN_WIDTH, 7.5))
-	assert(fresh.host.stream_fps == 90 and fresh.host.ai_3d_speed == 1, "90 a second, AI 3D on")
+	assert(fresh.host.stream_fps == 72 and fresh.host.ai_3d_speed == 1, "72 a second, AI 3D on")
 	assert(fresh.voice_model == 1 and fresh.mic_key_mode == 0, "the larger speech model when it is installed")
 	assert(FrameDefaults.voice_choices(true, false) == {"model": 0, "mic_key": 0})
+	# No lambda for the worker pool: one nobody waits for keeps our objects past the script engine's end (a crash while closing).
+	for folder in ["res://src/", "res://"]:
+		for f in DirAccess.get_files_at(folder):
+			if f.ends_with(".gd"):
+				assert(not FileAccess.get_file_as_string(folder + f).contains("add_task(func"), f)
+	# Small alone: new settings pick it, it is the file that loads in either kind of language, and the menu says so.
+	assert(FrameDefaults.voice_choices(false, true) == {"model": 1, "mic_key": 0})
+	for size in [0, 1]:
+		assert(VoiceTyping.model_choice(size, true, func(p): return p == VoiceTyping.model_path(1))["path"] == VoiceTyping.model_path(1))
+		assert(VoiceTyping.model_choice(size, false, func(p): return p == VoiceTyping.multilingual_path(1)) == {"path": VoiceTyping.multilingual_path(1), "multilingual": true})
+		assert(SettingsController.speech_model_label(size, false, true) == "Small" and SettingsController.speech_model_label(size, true, false) == "Base" and SettingsController.speech_model_label(size, false, false) == "None")
+	assert(SettingsController.speech_model_label(0, true, true) == "Base" and SettingsController.speech_model_label(1, true, true) == "Small")
 	assert(FrameDefaults.voice_choices(false, false) == {"model": 0, "mic_key": 1}, "no speech model: the Mic key opens Windows dictation")
 	# What stays as it was: these are the user's choices too.
 	assert(not fresh.passthrough_enabled and fresh.ambient_mode == 0 and fresh.ambient_strength == 50 and fresh.ambient_size == 35)

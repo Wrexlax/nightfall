@@ -18,6 +18,27 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 const TRAY_MESSAGE: u32 = WM_APP + 1;
 const TRAY_BALLOON: u32 = WM_APP + 3;
+// Steam Frame port: the menu opens again where it was after a click that
+// ticks something, so the new tick can be seen without reopening it by hand.
+// A Windows menu always closes on a click; this puts it straight back.
+const TRAY_REOPEN: u32 = WM_APP + 4;
+static MENU_X: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+static MENU_Y: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+/// The clicks that only tick or untick something in the menu. Anything that
+/// opens a window, a folder or a page, quits, restarts or switches the host
+/// closes the menu as before.
+fn keeps_menu_open(command: usize) -> bool {
+    matches!(command,
+        CMD_LINK_BOTH | CMD_LINK_SECOND_FIRST | CMD_LINK_FIRST_ONLY | CMD_MUTE_MIC
+        | CMD_DEPTH_ENABLED | CMD_DEPTH_SMOOTHING | CMD_EDGE_ALIGNMENT | CMD_CONTOUR_CLEANUP
+        | CMD_CPU_PROCESSING | CMD_AUTOSTART | CMD_HOST_TOGGLE | CMD_CLIPBOARD_SHARING | CMD_HIDE_CURSOR)
+        || (CMD_RATE_BASE..CMD_RATE_BASE + crate::depth::RATES.len()).contains(&command)
+        || (CMD_SOFTEN_BASE..CMD_SOFTEN_BASE + crate::vda::SOFTENING.len()).contains(&command)
+        || (CMD_DECODE_BASE..CMD_DECODE_BASE + crate::video_decoder::Backend::ALL.len()).contains(&command)
+        || (CMD_CHOICE_BASE..CMD_CHOICE_BASE + 500).contains(&command)
+        || (CMD_XR_GAME_BASE..CMD_XR_GAME_BASE + 200).contains(&command)
+}
 static TRAY_HWND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static PENDING_BALLOON: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
@@ -30,9 +51,9 @@ pub fn queue_balloon(message: String) {
 }
 
 pub fn queue_pairing_balloon(pin: &str) {
-    queue_balloon(format!("Pair Nightfall headset — PIN: {pin}  Click to approve or right-click for options"));
+    queue_balloon(format!("Pair Nightfall headset — PIN: {pin}  Answer in the window that asks, or right-click Meteor's icon"));
 }
-// Steam Frame: the Stream Link choice (proxy.rs, pick_link).
+// Steam Frame: the Stream Connection choice (proxy.rs, pick_link).
 const CMD_LINK_BOTH: usize = 40;
 const CMD_LINK_SECOND_FIRST: usize = 41;
 const CMD_LINK_FIRST_ONLY: usize = 42;
@@ -74,6 +95,9 @@ const CMD_ALLOW_FIREWALL:usize=36;
 // file, such as an RTX 50, had no way to get VDA from the tray).
 const CMD_VDA_VULKAN_FULL: usize = 37;
 const CMD_VDA_VULKAN_FAST: usize = 38;
+const CMD_CLIPBOARD_SHARING: usize = 43;
+// Steam Frame: Hide PC Cursor, in step with the headset (cursor_pick.rs).
+const CMD_HIDE_CURSOR: usize = 44;
 const CMD_XR_GAME_BASE:usize=2000;
 static XR_GAMES:std::sync::Mutex<Vec<String>>=std::sync::Mutex::new(Vec::new());
 static XR_PENDING:std::sync::Mutex<Option<[u8;32]>>=std::sync::Mutex::new(None);
@@ -98,10 +122,10 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
     match message {
         TRAY_BALLOON => {
             let msg = PENDING_BALLOON.lock().ok().and_then(|mut g| g.take());
-            if let Some(msg) = msg { unsafe { show_balloon(hwnd, "Nightfall Meteor", &msg) }; }
+            if let Some(msg) = msg { unsafe { show_balloon(hwnd, "Nightfall Frame Meteor", &msg) }; }
             0
         }
-        TRAY_MESSAGE if lparam as u32 == WM_RBUTTONUP => {
+        m if m == TRAY_REOPEN || (m == TRAY_MESSAGE && lparam as u32 == WM_RBUTTONUP) => {
             let menu = unsafe { CreatePopupMenu() };
             if menu.is_null() {
                 return 0;
@@ -112,7 +136,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
             let quit = wide("Quit");
             unsafe {
                 if let (Some(status), Some(stats)) = (STATUS.get(), STATS.get()) {
-                    let title = wide(&format!("Nightfall Meteor {}", env!("METEOR_VERSION")));
+                    let title = wide(&format!("Nightfall Frame Meteor {}", env!("METEOR_VERSION")));
                     AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, title.as_ptr());
                     // Host depth switched off is easy to miss further down
                     // (an unticked line among many) and takes Meteor out of
@@ -124,12 +148,12 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
                     }
                     let udp = stats.udp_flows.load(Ordering::Relaxed);
                     let tcp = stats.tcp_connections.load(Ordering::Relaxed);
-                    let summary = wide(&if udp > 0 {
-                        format!("Streaming ({udp} UDP flows, {tcp} TCP)")
+                    let summary = wide(if udp > 0 {
+                        "Streaming"
                     } else if tcp > 0 {
-                        format!("Client connected ({tcp} TCP)")
+                        "Headset connected"
                     } else {
-                        "Waiting for a client".to_string()
+                        "Waiting for a client"
                     });
                     AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, summary.as_ptr());
                     // Steam Frame: which of the headset's two links the stream is
@@ -150,7 +174,8 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
                     AppendMenuW(menu, MF_STRING | checked(crate::proxy::LINK_BOTH), CMD_LINK_BOTH, wide("    Multi-Link (Wi-Fi and adapter)").as_ptr());
                     AppendMenuW(menu, MF_STRING | checked(crate::proxy::LINK_SECOND_FIRST), CMD_LINK_SECOND_FIRST, wide("    Adapter first (Wi-Fi as backup)").as_ptr());
                     AppendMenuW(menu, MF_STRING | checked(crate::proxy::LINK_FIRST_ONLY), CMD_LINK_FIRST_ONLY, wide("    Wi-Fi only").as_ptr());
-                    let sunshine = wide(&format!("Sunshine {}:{} - {}", status.sunshine_host, status.map.sunshine_base,
+                    let own_host = HOST.get().is_some_and(|host| host.supervisor.is_some());
+                    let sunshine = wide(&format!("{} {}:{} - {}", if own_host { "Meteor's host" } else { "Your own host" }, status.sunshine_host, status.map.sunshine_base,
                         if status.sunshine_up.load(Ordering::Relaxed) { "running" } else { "not answering" }));
                     AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, sunshine.as_ptr());
                     // Blocked silently, the Quest just doesn't find Meteor; say so here.
@@ -183,7 +208,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
                             AppendMenuW(submenu, MF_STRING, CMD_HOST_PAIR, wide("Pair headset...").as_ptr());
                             AppendMenuW(submenu, MF_STRING, CMD_HOST_TOGGLE, wide(if supervisor.wanted() { "Stop host" } else { "Start host" }).as_ptr());
                             AppendMenuW(submenu, MF_STRING, CMD_HOST_WEB, wide("Open host web page").as_ptr());
-                            AppendMenuW(submenu, MF_STRING, CMD_HOST_LOGIN, wide("Open host login (host.toml)").as_ptr());
+                            AppendMenuW(submenu, MF_STRING, CMD_HOST_LOGIN, wide("Open the host's user name and password").as_ptr());
                             AppendMenuW(submenu, MF_STRING, CMD_HOST_FOLDER, wide("Open host folder").as_ptr());
                             let vdd_script = std::env::current_exe().ok()
                                 .and_then(|e| e.parent().map(|p| p.join("Install-VirtualDisplay.ps1")));
@@ -191,7 +216,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
                                 AppendMenuW(submenu, MF_STRING, CMD_INSTALL_VDD, wide("Install virtual display driver").as_ptr());
                             }
                         } else if host.binary.is_none() {
-                            AppendMenuW(submenu, MF_STRING | MF_GRAYED, 0, wide("Set host_binary in meteor.toml to a Windows host build").as_ptr());
+                            AppendMenuW(submenu, MF_STRING | MF_GRAYED, 0, wide("Meteor's own host is missing: run Setup again").as_ptr());
                         }
                         AppendMenuW(menu, MF_POPUP, submenu as usize, wide("Game streaming host").as_ptr());
                         AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
@@ -207,7 +232,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
                     if !pipeline_menu.is_null() {
                         let settings=depth.decode_settings();
                         AppendMenuW(pipeline_menu,MF_STRING | MF_GRAYED,0,wide(&format!("Active: {}",depth.decoder_status())).as_ptr());
-                        AppendMenuW(pipeline_menu,MF_STRING | MF_GRAYED,0,wide("Decoder changes: next keyframe or stream").as_ptr());
+                        AppendMenuW(pipeline_menu,MF_STRING | MF_GRAYED,0,wide("Changes start with the next stream, or sooner").as_ptr());
                         for (i,backend) in crate::video_decoder::Backend::ALL.iter().enumerate() {
                             let disabled=if *backend==crate::video_decoder::Backend::Vaapi {MF_GRAYED} else {0};
                             AppendMenuW(pipeline_menu,MF_STRING | disabled | if *backend==settings.backend {MF_CHECKED} else {0},CMD_DECODE_BASE+i,wide(backend.label()).as_ptr());
@@ -250,11 +275,11 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
                             }
                             state => {
                                 if let Some(bytes) = depth.vda_offer() {
-                                    let offer = wide(&format!("Download Video Depth Anything ({} MB)", bytes.div_ceil(1_000_000)));
+                                    let offer = wide(&format!("Download VDA, Video Depth Anything ({} MB)", bytes.div_ceil(1_000_000)));
                                     let download_menu = CreatePopupMenu();
                                     if !download_menu.is_null() {
-                                        let description = wide("TensorRT is downloaded from NVIDIA under its licence");
-                                        let licence = wide("Read NVIDIA's TensorRT licence");
+                                        let description = wide("TensorRT is downloaded from NVIDIA under its license");
+                                        let licence = wide("Read NVIDIA's TensorRT license");
                                         let accept = wide("Accept and download");
                                         AppendMenuW(download_menu, MF_STRING | MF_GRAYED, 0, description.as_ptr());
                                         if let crate::download::State::Failed(err) = state {
@@ -293,7 +318,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
                     AppendMenuW(menu, MF_STRING | if depth.smoothing() { MF_CHECKED } else { 0 }, CMD_DEPTH_SMOOTHING, smoothing.as_ptr());
                     let alignment = wide("Edge alignment (experimental)");
                     AppendMenuW(menu, MF_STRING | if depth.edge_alignment() { MF_CHECKED } else { 0 }, CMD_EDGE_ALIGNMENT, alignment.as_ptr());
-                    let cleanup = wide("Contour cleanup (requires alignment)");
+                    let cleanup = wide("Contour cleanup (requires Edge alignment)");
                     AppendMenuW(menu, MF_STRING | if depth.contour_cleanup() { MF_CHECKED } else { 0 } | if depth.edge_alignment() { 0 } else { MF_GRAYED }, CMD_CONTOUR_CLEANUP, cleanup.as_ptr());
                     let softening_menu = CreatePopupMenu();
                     if !softening_menu.is_null() {
@@ -301,7 +326,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
                             let label = wide(label);
                             AppendMenuW(softening_menu, MF_STRING | if depth.edge_softening() == i { MF_CHECKED } else { 0 }, CMD_SOFTEN_BASE + i, label.as_ptr());
                         }
-                        let label = wide("Edge softening (VDA)");
+                        let label = wide("Edge softening (VDA, Video Depth Anything)");
                         AppendMenuW(menu, MF_POPUP, softening_menu as usize, label.as_ptr());
                     }
                     let s = &depth.stats;
@@ -324,7 +349,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
                     let install = wide("Microphone: install VB-CABLE");
                     AppendMenuW(menu, MF_STRING, CMD_INSTALL_CABLE, install.as_ptr());
                 }
-                let xr_menu=CreatePopupMenu();
+                // Steam Frame port: no PCVR menu while the headset that last
+                // said hello is a Steam Frame, which has no PC VR part (headset_kind.rs).
+                let xr_menu=if crate::headset_kind::pc_vr_menu_hidden() {std::ptr::null_mut()} else {CreatePopupMenu()};
                 if !xr_menu.is_null() {
                     let state=crate::xr_windows::state();
                     let label=wide(if state.ready {"PCVR ready"}else if state.error.is_some(){"PCVR unavailable — check log"}else{"PCVR not configured"});
@@ -362,14 +389,33 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
                     AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
                 }
                 let autostart = wide("Start with my computer");
-                AppendMenuW(menu, MF_STRING | if crate::desktop_windows::autostart_enabled() { MF_CHECKED } else { 0 }, CMD_AUTOSTART, autostart.as_ptr());
+                if crate::desktop_windows::admin_start_installed() {
+                    // Started at sign-in by Setup's scheduled task; a Run
+                    // entry beside it would start a second copy.
+                    match crate::admin_start::enabled() {
+                        Some(on) => AppendMenuW(menu, MF_STRING | if on { MF_CHECKED } else { 0 }, CMD_AUTOSTART, wide("Start with my computer, as administrator").as_ptr()),
+                        // Not read: this Meteor has no administrator rights, or the task is gone.
+                        None => AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, wide("Start with my computer: run Setup again to change it").as_ptr()),
+                    };
+                } else {
+                    AppendMenuW(menu, MF_STRING | if crate::desktop_windows::autostart_enabled() { MF_CHECKED } else { 0 }, CMD_AUTOSTART, autostart.as_ptr());
+                }
+                AppendMenuW(menu, MF_STRING | if crate::clipboard_guard::sharing_enabled() { MF_CHECKED } else { 0 }, CMD_CLIPBOARD_SHARING, wide("Share the clipboard with headsets (copy and paste)").as_ptr());
+                AppendMenuW(menu, MF_STRING | if crate::cursor_pick::HIDDEN.load(Ordering::Relaxed) { MF_CHECKED } else { 0 }, CMD_HIDE_CURSOR, wide("Hide the PC's cursor in the headset").as_ptr());
                 AppendMenuW(menu, MF_STRING, CMD_TASKBAR_SETTINGS, wide("Taskbar icon settings...").as_ptr());
                 AppendMenuW(menu, MF_STRING, CMD_OPEN_LOG, log.as_ptr());
                 AppendMenuW(menu, MF_STRING, CMD_OPEN_SETTINGS, settings.as_ptr());
                 AppendMenuW(menu, MF_STRING, CMD_OPEN_MODELS, models.as_ptr());
                 AppendMenuW(menu, MF_STRING, CMD_QUIT, quit.as_ptr());
                 let mut point = POINT { x: 0, y: 0 };
-                GetCursorPos(&mut point);
+                if message == TRAY_REOPEN {
+                    point.x = MENU_X.load(Ordering::Relaxed);
+                    point.y = MENU_Y.load(Ordering::Relaxed);
+                } else {
+                    GetCursorPos(&mut point);
+                    MENU_X.store(point.x, Ordering::Relaxed);
+                    MENU_Y.store(point.y, Ordering::Relaxed);
+                }
                 SetForegroundWindow(hwnd);
                 TrackPopupMenu(menu, TPM_LEFTALIGN | TPM_BOTTOMALIGN, point.x, point.y, 0, hwnd, null_mut());
                 DestroyMenu(menu);
@@ -377,19 +423,8 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
             0
         }
         TRAY_MESSAGE if lparam as u32 == NIN_BALLOONUSERCLICK => {
-            // Balloon click on a pairing notification: approve via Tokio runtime.
-            // `Pairing::approve` calls `tokio::spawn` internally, which requires a
-            // Tokio context — the Win32 message thread has none, so we hand off.
-            if let (Some(pairing), Some(handle)) = (
-                HOST.get().and_then(|v| v.pairing.as_ref()),
-                TOKIO_HANDLE.get(),
-            ) {
-                if let Some(pending) = pairing.pending() {
-                    let pairing = pairing.clone();
-                    let id = pending.id.clone();
-                    handle.spawn(async move { pairing.approve(&id); });
-                }
-            }
+            // Brings up the window that asks to pair, if one is waiting.
+            crate::desktop_windows::show_pairing_window();
             0
         }
         TRAY_MESSAGE if lparam as u32 == WM_LBUTTONDBLCLK => {
@@ -398,6 +433,11 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
         }
         WM_COMMAND => {
             let command = (wparam as usize) & 0xffff;
+            if keeps_menu_open(command) {
+                // Queued: handled after this click has taken effect, so the
+                // menu that opens shows the new state.
+                unsafe { PostMessageW(hwnd, TRAY_REOPEN, 0, 0) };
+            }
             let depth = DEPTH.get().and_then(Option::as_ref);
             if let Some(depth) = depth {
                 if command==CMD_CPU_PROCESSING {depth.set_cpu_processing(!depth.decode_settings().cpu_processing);return 0;}
@@ -485,6 +525,28 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
                 CMD_VDA_LICENCE => open_url(crate::download::LICENCE_URL),
                 CMD_VDA_VULKAN_FULL => { if let Some(depth) = depth { depth.download_vulkan_vda(crate::vda_vulkan::FULL); } }
                 CMD_VDA_VULKAN_FAST => { if let Some(depth) = depth { depth.download_vulkan_vda(crate::vda_vulkan::FAST); } }
+                CMD_HIDE_CURSOR => {
+                    let hidden = !crate::cursor_pick::HIDDEN.load(Ordering::Relaxed);
+                    crate::cursor_pick::pick(hidden);
+                    log::info!("Hide PC cursor {} (tray menu; a streaming headset follows)", if hidden { "on" } else { "off" });
+                }
+                CMD_CLIPBOARD_SHARING => {
+                    let on = !crate::clipboard_guard::sharing_enabled();
+                    match crate::clipboard_guard::set_sharing(on) {
+                        Ok(()) => log::info!("Clipboard sharing with headsets {}", if on { "on" } else { "off" }),
+                        Err(err) => log::warn!("Can't change clipboard sharing: {err}"),
+                    }
+                }
+                CMD_AUTOSTART if crate::desktop_windows::admin_start_installed() => {
+                    let on = !crate::admin_start::enabled().unwrap_or(true);
+                    match crate::admin_start::set(on) {
+                        Ok(()) => log::info!("Start with my computer (administrator) {}", if on { "on" } else { "off" }),
+                        Err(err) => {
+                            log::warn!("Can't change Start with my computer (administrator): {err}");
+                            queue_balloon("Windows didn't let Meteor change Start with my computer. The log has the reason.".into());
+                        }
+                    }
+                }
                 CMD_AUTOSTART => {
                     let on = !crate::desktop_windows::autostart_enabled();
                     match crate::desktop_windows::set_autostart(on) {
@@ -651,7 +713,7 @@ pub fn run(status: Arc<crate::status::Status>, stats: Arc<crate::proxy::Stats>, 
             return;
         }
         let mut tip = [0u16; 128];
-        let text = wide("Nightfall Meteor");
+        let text = wide("Nightfall Frame Meteor");
         let tip_len = text.len().min(tip.len());
         tip[..tip_len].copy_from_slice(&text[..tip_len]);
         let mut icon = NOTIFYICONDATAW {

@@ -1,15 +1,15 @@
 #!/bin/bash
 # Builds the Steam Frame package (NightfallFrame-<build>.tar.gz) from this tree.
 #
-#   steam-frame/build-frame.sh <build-name>          e.g.  build-frame.sh 5a
+#   steam-frame/build-frame.sh <build-name>          e.g.  build-frame.sh mybuild
 #
 # Needs (see steam-frame/README.md for where each comes from):
 #   FRAME_NATIVE  work folder for tools and build output      (default ~/native)
 #   FRAME_SDK     Godot's aarch64 buildroot SDK, relocated     (default $FRAME_NATIVE/aarch64-godot-linux-gnu_sdk-buildroot)
 #   VCPKG_ROOT    a bootstrapped vcpkg checkout                (default $FRAME_NATIVE/vcpkg)
 #   GODOT         Godot 4.7 editor for this machine            (default: godot on PATH)
-#   FRAME_ENGINE  Godot 4.7 linux arm64 debug export template  (default $FRAME_NATIVE/Nightfall.arm64;
-#                 6f, and from 6h: the one built with steam-frame/engine/, see its README)
+#   FRAME_ENGINE  Godot 4.7 linux arm64 debug export template  (default $FRAME_NATIVE/Nightfall.arm64:
+#                 the one built with steam-frame/engine/, see its README)
 # Optional, for on-headset depth (without them the package has none):
 #   $FRAME_NATIVE/litert/dist-arm64   from steam-frame/build-litert.sh arm64
 #   FRAME_DEPTH_MODELS                the two ZipDepth models (default $FRAME_NATIVE/depth_models)
@@ -77,11 +77,10 @@ cp "$SO" "$OUT/addons/nightfall-stream/bin/linux/libnightfall-stream.linux.templ
 "$FRAME_SDK/bin/aarch64-godot-linux-gnu-strip" --strip-unneeded "$OUT/addons/nightfall-stream/bin/linux/libnightfall-stream.linux.template_$KIND.arm64.so"
 cp "$FRAME_ENGINE" "$OUT/Nightfall.arm64"
 cp -a "$HERE/package/." "$OUT/"
+rm -rf "$OUT/__pycache__" "$OUT/.gitignore"   # left by running the helpers here
 # On-headset depth: its models go next to the program (depth_models/), where
 # the native library looks. Like Nightfall's other models they are not kept in
-# git; they are Moonlight XR's ZipDepth exports (from Moonlight XR for Frame's
-# assets/depth/, the same files as in Moonlight XR itself),
-# checked here against the hashes in depth-models.sha256. Only when the
+# git; they are tB0nE's EdgePad models, checked here against the hashes in depth-models.sha256. Only when the
 # library was built with the depth engine (build-litert.sh).
 if [ -f "$FRAME_NATIVE/litert/dist-arm64/lib/libnightfall_litert.a" ]; then
     MODELS="${FRAME_DEPTH_MODELS:-$FRAME_NATIVE/depth_models}"
@@ -98,11 +97,41 @@ if [ -f "$FRAME_NATIVE/litert/dist-arm64/lib/libnightfall_litert.a" ]; then
         cut -d' ' -f3 "$HERE/depth-models-gpu.sha256" | while read -r model; do cp "$MODELS/$model" "$OUT/depth_models/"; done
     fi
 fi
+# The dashboard icon's helper (steam-frame/overlay/), built against
+# Valve's OpenVR SDK 2.15.6 (github.com/ValveSoftware/openvr, cloned to
+# FRAME_OPENVR), with that SDK's arm64 libopenvr_api.so beside it.
+OPENVR="${FRAME_OPENVR:-$HOME/valvesoftware/openvr}"
+if grep -q 'k_nSteamVRVersionMinor = 15;' "$OPENVR/headers/openvr.h" 2>/dev/null; then
+    mkdir -p "$OUT/overlay"
+    "$FRAME_SDK/bin/aarch64-godot-linux-gnu-g++" -std=c++17 -O2 -Wall -I"$OPENVR/headers" \
+        "$HERE/overlay/nightfall_overlay.cpp" -L"$OPENVR/bin/linuxarm64" -lopenvr_api \
+        -Wl,-rpath,'$ORIGIN' -pthread -o "$OUT/overlay/nightfall-overlay" \
+        || { echo "the dashboard icon's helper did not build" >&2; exit 1; }
+    "$FRAME_SDK/bin/aarch64-godot-linux-gnu-strip" "$OUT/overlay/nightfall-overlay"
+    cp "$OPENVR/bin/linuxarm64/libopenvr_api.so" "$OUT/overlay/"
+    cp "$OPENVR/LICENSE" "$OUT/LICENSE-openvr.txt"
+else
+    echo "no OpenVR SDK 2.15 in $OPENVR: no dashboard icon in this package" >&2
+fi
 # Nightfall's own licence (the GNU GPL, version 3), which this port is under
 # too; the LICENSE-*.txt files beside it are for what the port adds.
 cp "$ROOT/LICENSE" "$OUT/LICENSE-nightfall.txt"
 printf '%s' "$BUILD" > "$OUT/VERSION"
-chmod +x "$OUT"/*.sh "$OUT/Nightfall.arm64"
+# The dashboard icon's panel under a name of this build's (see
+# nightfall_overlay.cpp: SteamVR keeps loaded pictures by file name).
+if [ -f "$OUT/overlay/panel.png" ]; then
+    mv "$OUT/overlay/panel.png" "$OUT/overlay/panel-$BUILD.png"
+fi
+if [ -f "$OUT/overlay/panel-logo.png" ]; then
+    mv "$OUT/overlay/panel-logo.png" "$OUT/overlay/panel-logo-$BUILD.png"
+fi
+chmod +x "$OUT"/*.sh "$OUT"/overlay/*.sh "$OUT/Nightfall.arm64"
+# The licences and notices in a folder of their own, out of the way.
+mkdir -p "$OUT/licenses"
+mv "$OUT"/LICENSE-*.txt "$OUT"/NOTICE-*.txt "$OUT/licenses/"
 mv "$OUT/install.sh" "$OUT/uninstall.sh" "$OUT/README.txt" "$PACKAGE/"
-tar -C "$FRAME_NATIVE/package" -czf "$FRAME_NATIVE/NightfallFrame-phase$BUILD.tar.gz" NightfallFrame
+# Strict POSIX ustar: long paths go in the header's prefix field, with no
+# GNU long-name entry (one archive tool showed a "range check error" on it).
+tar --format=ustar --owner=0 --group=0 -C "$FRAME_NATIVE/package" -czf "$FRAME_NATIVE/NightfallFrame-phase$BUILD.tar.gz" NightfallFrame
+( cd "$FRAME_NATIVE" && sha256sum "NightfallFrame-phase$BUILD.tar.gz" > "NightfallFrame-phase$BUILD.sha256" )
 echo "done: $FRAME_NATIVE/NightfallFrame-phase$BUILD.tar.gz"

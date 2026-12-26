@@ -192,6 +192,296 @@
 		],
 		"page down": [
 			"sivu alas"
+		],
+		"head lock tilt": [
+			"päälukitus kallistus",
+			"päälukitus kallistuva"
+		],
+		"head lock level": [
+			"päälukitus suora",
+			"päälukitus pystyssä"
+		],
+		"reset positions": [
+			"palauta sijainnit",
+			"oletussijainnit",
+			"palauta näytön sijainti"
+		],
+		"screen size #": [
+			"näytön koko #",
+			"näytön leveys #"
+		],
+		"bigger screen": [
+			"isompi näyttö",
+			"suurempi näyttö",
+			"suurenna näyttöä"
+		],
+		"smaller screen": [
+			"pienempi näyttö",
+			"pienennä näyttöä"
+		],
+		"screen distance #": [
+			"näytön etäisyys #",
+			"etäisyys näyttöön #"
+		],
+		"hide screens": [
+			"piilota näytöt",
+			"piilota kaikki näytöt"
+		],
+		"show screens": [
+			"näytä näytöt",
+			"näytä kaikki näytöt",
+			"tuo näytöt takaisin"
+		],
+		"cursor size #": [
+			"osoittimen koko #",
+			"kohdistimen koko #"
+		],
+		"bigger cursor": [
+			"isompi kohdistin",
+			"suurempi kohdistin",
+			"suurenna kohdistinta"
+		],
+		"smaller cursor": [
+			"pienempi kohdistin",
+			"pienennä kohdistinta"
+		],
+		"hide pc cursor": [
+			"piilota pc n kohdistin",
+			"piilota pc kohdistin",
+			"piilota hiiren osoitin"
+		],
+		"show pc cursor": [
+			"näytä pc n kohdistin",
+			"näytä pc kohdistin",
+			"näytä hiiren osoitin"
+		],
+		"open display": [
+			"avaa näyttö",
+			"näyttö välilehti"
+		],
+		"open picture": [
+			"avaa kuva",
+			"kuva välilehti"
+		],
+		"open stream": [
+			"avaa striimi",
+			"striimi välilehti"
+		],
+		"open ai 3d": [
+			"avaa tekoäly 3d",
+			"avaa 3d",
+			"avaa ai 3d"
+		],
+		"open control": [
+			"avaa ohjaus",
+			"ohjaus välilehti"
+		],
+		"open buttons": [
+			"avaa painikkeet",
+			"painikkeet välilehti"
+		],
+		"open screens": [
+			"avaa näytöt",
+			"näytöt välilehti"
+		],
+		"advanced settings": [
+			"lisäasetukset",
+			"avaa asetukset",
+			"asetukset"
+		],
+		"headset page": [
+			"lasien sivu",
+			"avaa lasit",
+			"näytä lämpötilat"
+		],
+		"connection page": [
+			"yhteyssivu",
+			"avaa yhteys",
+			"näytä yhteys"
+		],
+		"find stronger node": [
+			"etsi vahvempi solmu",
+			"etsi parempi solmu"
+		],
+		"voice commands": [
+			"äänikomennot",
+			"mitä voin sanoa",
+			"näytä äänikomennot"
+		],
+		"licenses": [
+			"lisenssit",
+			"näytä lisenssit"
+		],
+		"language": [
+			"kieli",
+			"kielet",
+			"avaa kieli"
+		],
+		"apply layout": [
+			"käytä asettelua",
+			"ota asettelu käyttöön"
+		],
+		"save layout": [
+			"tallenna asettelu"
+		],
+		"next layout": [
+			"seuraava asettelu",
+			"toinen asettelu"
+		],
+		"layout #": [
+			"asettelu #"
+		],
+		"brightness #": [
+			"kirkkaus #"
+		],
+		"contrast #": [
+			"kontrasti #"
+		],
+		"gamma #": [
+			"gamma #"
+		],
+		"sharpen #": [
+			"terävöinti #",
+			"terävyys #"
+		],
+		"sharpen off": [
+			"terävöinti pois",
+			"terävyys pois"
+		],
+		"custom buttons on": [
+			"omat painikkeet päälle",
+			"omat painikkeet käyttöön"
+		],
+		"custom buttons off": [
+			"omat painikkeet pois"
+		],
+		"volume # db": [
+			"äänenvoimakkuus # desibeliä",
+			"äänenvoimakkuus # db"
+		],
+		"volume normal": [
+			"normaali äänenvoimakkuus",
+			"äänenvoimakkuus normaali",
+			"palauta äänenvoimakkuus"
+		],
+		"windows dictation": [
+			"windows sanelu",
+			"sanelu",
+			"sanele"
+		],
+		"arrow up": [
+			"nuoli ylös",
+			"ylänuoli"
+		],
+		"arrow down": [
+			"nuoli alas",
+			"alanuoli"
+		],
+		"arrow left": [
+			"nuoli vasemmalle",
+			"vasen nuoli"
+		],
+		"arrow right": [
+			"nuoli oikealle",
+			"oikea nuoli"
+		],
+		"home key": [
+			"home näppäin"
+		],
+		"end key": [
+			"end näppäin"
+		],
+		"insert key": [
+			"insert näppäin"
+		],
+		"space": [
+			"välilyönti"
+		],
+		"caps lock": [
+			"caps lock"
+		],
+		"back tab": [
+			"shift tab",
+			"vaihto sarkain"
+		],
+		"control alt delete": [
+			"control alt delete",
+			"ctrl alt delete"
+		],
+		"snap left": [
+			"kiinnitä ikkuna vasemmalle",
+			"ikkuna vasemmalle"
+		],
+		"snap right": [
+			"kiinnitä ikkuna oikealle",
+			"ikkuna oikealle"
+		],
+		"maximize": [
+			"suurenna ikkuna",
+			"suurenna"
+		],
+		"minimize": [
+			"pienennä ikkuna",
+			"pienennä"
+		],
+		"full screen": [
+			"koko näyttö",
+			"poistu koko näytöstä"
+		],
+		"move to left monitor": [
+			"vasemmalle näytölle",
+			"ikkuna vasemmalle näytölle",
+			"vasen näyttö"
+		],
+		"move to right monitor": [
+			"oikealle näytölle",
+			"ikkuna oikealle näytölle",
+			"oikea näyttö"
+		],
+		"task view": [
+			"tehtävänäkymä"
+		],
+		"clipboard history": [
+			"leikepöytä",
+			"leikepöydän historia",
+			"näytä leikepöytä"
+		],
+		"emoji": [
+			"emoji",
+			"emojit"
+		],
+		"play pause": [
+			"toista tauko",
+			"tauko",
+			"keskeytä toisto"
+		],
+		"next track": [
+			"seuraava kappale",
+			"seuraava biisi",
+			"ohita kappale"
+		],
+		"previous track": [
+			"edellinen kappale",
+			"edellinen biisi"
+		],
+		"stop playback": [
+			"lopeta toisto",
+			"pysäytä musiikki",
+			"pysäytä video"
+		],
+		"pc volume up": [
+			"pc kovemmalle",
+			"tietokone kovemmalle",
+			"pc äänenvoimakkuus ylös"
+		],
+		"pc volume down": [
+			"pc hiljemmalle",
+			"tietokone hiljemmalle",
+			"pc äänenvoimakkuus alas"
+		],
+		"pc mute": [
+			"mykistä pc",
+			"mykistä tietokone"
 		]
 	},
 	"typing": {
@@ -229,5 +519,14 @@
 		"note": "Pidä äänipainiketta pohjassa ja sano komento yksinään.",
 		"note_prefix": "Aloita jokainen komento sanalla ”Nightfall”.",
 		"note_off": "Äänikomennot ovat pois päältä: kaikki sanomasi kirjoitetaan."
-	}
+	},
+	"units": [
+		"prosenttia",
+		"prosentti",
+		"metriä",
+		"metri",
+		"m"
+	],
+	"numbers": {"nolla": 0, "yksi": 1, "kaksi": 2, "kolme": 3, "neljä": 4, "viisi": 5, "kuusi": 6, "seitsemän": 7, "kahdeksan": 8, "yhdeksän": 9, "kymmenen": 10, "yksitoista": 11, "kaksitoista": 12, "kolmetoista": 13, "neljätoista": 14, "viisitoista": 15, "kuusitoista": 16, "seitsemäntoista": 17, "kahdeksantoista": 18, "yhdeksäntoista": 19, "kaksikymmentä": 20, "kaksikymmentäyksi": 21, "kaksikymmentäkaksi": 22, "kaksikymmentäkolme": 23, "kaksikymmentäneljä": 24, "kaksikymmentäviisi": 25, "kaksikymmentäkuusi": 26, "kaksikymmentäseitsemän": 27, "kaksikymmentäkahdeksan": 28, "kaksikymmentäyhdeksän": 29, "kolmekymmentä": 30, "kolmekymmentäyksi": 31, "kolmekymmentäkaksi": 32, "kolmekymmentäkolme": 33, "kolmekymmentäneljä": 34, "kolmekymmentäviisi": 35, "kolmekymmentäkuusi": 36, "kolmekymmentäseitsemän": 37, "kolmekymmentäkahdeksan": 38, "kolmekymmentäyhdeksän": 39, "neljäkymmentä": 40, "neljäkymmentäyksi": 41, "neljäkymmentäkaksi": 42, "neljäkymmentäkolme": 43, "neljäkymmentäneljä": 44, "neljäkymmentäviisi": 45, "neljäkymmentäkuusi": 46, "neljäkymmentäseitsemän": 47, "neljäkymmentäkahdeksan": 48, "neljäkymmentäyhdeksän": 49, "viisikymmentä": 50, "viisikymmentäyksi": 51, "viisikymmentäkaksi": 52, "viisikymmentäkolme": 53, "viisikymmentäneljä": 54, "viisikymmentäviisi": 55, "viisikymmentäkuusi": 56, "viisikymmentäseitsemän": 57, "viisikymmentäkahdeksan": 58, "viisikymmentäyhdeksän": 59, "kuusikymmentä": 60, "kuusikymmentäyksi": 61, "kuusikymmentäkaksi": 62, "kuusikymmentäkolme": 63, "kuusikymmentäneljä": 64, "kuusikymmentäviisi": 65, "kuusikymmentäkuusi": 66, "kuusikymmentäseitsemän": 67, "kuusikymmentäkahdeksan": 68, "kuusikymmentäyhdeksän": 69, "seitsemänkymmentä": 70, "seitsemänkymmentäyksi": 71, "seitsemänkymmentäkaksi": 72, "seitsemänkymmentäkolme": 73, "seitsemänkymmentäneljä": 74, "seitsemänkymmentäviisi": 75, "seitsemänkymmentäkuusi": 76, "seitsemänkymmentäseitsemän": 77, "seitsemänkymmentäkahdeksan": 78, "seitsemänkymmentäyhdeksän": 79, "kahdeksankymmentä": 80, "kahdeksankymmentäyksi": 81, "kahdeksankymmentäkaksi": 82, "kahdeksankymmentäkolme": 83, "kahdeksankymmentäneljä": 84, "kahdeksankymmentäviisi": 85, "kahdeksankymmentäkuusi": 86, "kahdeksankymmentäseitsemän": 87, "kahdeksankymmentäkahdeksan": 88, "kahdeksankymmentäyhdeksän": 89, "yhdeksänkymmentä": 90, "yhdeksänkymmentäyksi": 91, "yhdeksänkymmentäkaksi": 92, "yhdeksänkymmentäkolme": 93, "yhdeksänkymmentäneljä": 94, "yhdeksänkymmentäviisi": 95, "yhdeksänkymmentäkuusi": 96, "yhdeksänkymmentäseitsemän": 97, "yhdeksänkymmentäkahdeksan": 98, "yhdeksänkymmentäyhdeksän": 99, "sata": 100, "satakymmenen": 110, "satakaksikymmentä": 120, "satakaksikymmentäviisi": 125, "satakolmekymmentä": 130, "sataneljäkymmentä": 140, "sataviisikymmentä": 150, "satakuusikymmentä": 160, "sataseitsemänkymmentä": 170, "sataseitsemänkymmentäviisi": 175, "satakahdeksankymmentä": 180, "satayhdeksänkymmentä": 190, "kaksisataa": 200, "kaksisataakymmenen": 210, "kaksisataakaksikymmentä": 220, "kaksisataakaksikymmentäviisi": 225, "kaksisataakolmekymmentä": 230, "kaksisataaneljäkymmentä": 240, "kaksisataaviisikymmentä": 250, "kaksisataakuusikymmentä": 260, "kaksisataaseitsemänkymmentä": 270, "kaksisataaseitsemänkymmentäviisi": 275, "kaksisataakahdeksankymmentä": 280, "kaksisataayhdeksänkymmentä": 290, "kolmesataa": 300, "kolmesataakymmenen": 310, "kolmesataakaksikymmentä": 320, "kolmesataakaksikymmentäviisi": 325, "kolmesataakolmekymmentä": 330, "kolmesataaneljäkymmentä": 340, "kolmesataaviisikymmentä": 350, "kolmesataakuusikymmentä": 360, "kolmesataaseitsemänkymmentä": 370, "kolmesataaseitsemänkymmentäviisi": 375, "kolmesataakahdeksankymmentä": 380, "kolmesataayhdeksänkymmentä": 390, "neljäsataa": 400},
+	"languages": {"englanti": "english", "saksa": "german", "hollanti": "dutch", "afrikaans": "afrikaans", "ruotsi": "swedish", "tanska": "danish", "norja": "norwegian", "norjan bokmål": "norwegian", "suomi": "finnish", "ranska": "french", "espanja": "spanish", "italia": "italian", "portugali": "portuguese", "puola": "polish", "tšekki": "czech", "venäjä": "russian", "ukraina": "ukrainian", "turkki": "turkish", "japani": "japanese", "korea": "korean", "mandariinikiina": "simplified chinese", "kiina": "simplified chinese"}
 }

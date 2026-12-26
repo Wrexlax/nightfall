@@ -138,8 +138,8 @@ const BUILDERS: [(u32, WheelFile); 7] = [
 
 // Windows builder resources, one per GPU generation, from NVIDIA's package
 // (WHEEL_URL above). Each was measured with
-// tools/measure_tensorrt_builders.ps1 on 2026-11-18, which also checked
-// NVIDIA's signature on every file. Two have built an engine on a real
+// tools/measure_tensorrt_builders.ps1, which also checks NVIDIA's signature
+// on every file. Two have built an engine on a real
 // card so far: sm86 (an RTX 3090, upstream) and sm120 (an RTX 5090).
 #[cfg(windows)]
 const BUILDERS: [(u32, WheelFile); 7] = [
@@ -188,7 +188,7 @@ const BUILDERS: [(u32, WheelFile); 7] = [
 ];
 
 /// The graphs this download fetched, so "Remove VDA" deletes only those.
-const DOWNLOADED_MODELS: &str = "downloaded-models.txt";
+pub(crate) const DOWNLOADED_MODELS: &str = "downloaded-models.txt";
 
 /// What a download would fetch.
 pub struct Plan {
@@ -215,6 +215,13 @@ impl Plan {
     pub fn is_empty(&self) -> bool {
         self.tensorrt.is_empty() && self.graphs.is_empty()
     }
+}
+
+/// Steam Frame port: whether a file is one of these downloads, by name, size
+/// and SHA-256 (admin_copy.rs).
+pub(crate) fn is_own_library(path: &Path) -> bool {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    BUILDERS.iter().map(|(_, file)| file).chain([&PARSER, &NVINFER]).any(|f| f.name == name && verified_file(path, f.sha256, f.size))
 }
 
 /// This GPU's builder resource. A GPU between two listed ones (say sm87)

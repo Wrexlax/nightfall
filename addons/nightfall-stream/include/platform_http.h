@@ -24,6 +24,9 @@ public:
     virtual void set_verify_peer(bool verify) = 0;
     virtual void set_timeout_ms(int ms) = 0;
 
+    // Public keys the host must present ("sha256//..." pins joined by ';').
+    virtual void set_public_key_pins(const std::string& pins) { (void)pins; }
+
     // Pins the connection's egress interface and, for a link-local IPv6
     // literal (which has no embedded zone id), its scope - without this a
     // request to a fe80:: address picked up over USB Link can silently

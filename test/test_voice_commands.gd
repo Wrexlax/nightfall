@@ -36,6 +36,77 @@ func _menu_commands() -> void:
 	for v in [["90", "120"], ["+10%", "minus 10"], ["3D Scene", "3"], ["High", "low"], ["100%", "10"]]:
 		assert(not VoiceMenu.says(v[0], v[1]), "'%s' should not answer to '%s'" % [v[0], v[1]])
 
+# Screens tab, sizes, menu pages, more keys, media.
+func _newer_commands() -> void:
+	_expect("Screen size 3", "screen_size_n", 3)
+	_expect("screen size three meters", "screen_size_n", 3)
+	_expect("Make the screen bigger.", "screen_bigger")
+	_expect("smaller screen", "screen_smaller")
+	_expect("Start distance 6 metres", "start_distance_n", 6)
+	_expect("start distance 4m", "start_distance_n", 4)
+	_expect("Screen distance 5", "start_distance_n", 5)
+	_expect("Full screen.", "k_full_screen")
+	_expect("Cursor size 120%", "cursor_size_n", 120)
+	_expect("bigger cursor", "cursor_bigger")
+	_expect("Reset positions.", "reset_positions")
+	_expect("Open picture.", "open_picture")
+	_expect("AI 3D tab", "open_ai3d")
+	_expect("Advanced settings", "open_settings")
+	_expect("Headset page", "open_headset")
+	_expect("connection page", "open_connection")
+	_expect("What can I say?", "open_voice_list")
+	_expect("Licences", "open_licenses")
+	_expect("Language", "open_language")
+	_expect("Language Spanish.", "language_set", VoiceCommands.LANGUAGE_CODES.find("es"))
+	_expect("language to German", "language_set", VoiceCommands.LANGUAGE_CODES.find("de"))
+	_expect("Language español", "language_set", VoiceCommands.LANGUAGE_CODES.find("es"))
+	_expect("language Klingon", "")
+	_expect("Apply layout", "layout_apply")
+	_expect("save layout", "layout_save")
+	_expect("Next layout.", "layout_next")
+	_expect("Layout two", "layout_n", 2)
+	_expect("Arrow up", "k_up")
+	_expect("press left", "k_left")
+	_expect("Space.", "k_space")
+	_expect("Caps lock", "k_caps")
+	_expect("cap slock", "k_caps")
+	_expect("Control alt delete", "k_security")
+	_expect("Snap left", "k_snap_left")
+	_expect("Maximise.", "k_maximize")
+	_expect("Minimize", "k_minimize")
+	_expect("Move to left monitor", "k_monitor_left")
+	_expect("Task view", "k_task_view")
+	_expect("Clipboard history", "k_clipboard")
+	_expect("Emojis", "k_emoji")
+	_expect("Play pause", "media_play")
+	_expect("Pause.", "media_play")
+	_expect("Next track", "media_next")
+	_expect("previous song", "media_prev")
+	_expect("PC volume up", "pc_vol_up")
+	_expect("P.C. volume down", "pc_vol_down")
+	_expect("Mute PC", "pc_mute")
+	# The stream's own volume keeps its words.
+	_expect("Volume up", "vol_up")
+	_expect("Mute", "mute_on")
+	# Every key command has its keys, and every media command its key name.
+	for group in VoiceCommands.GROUPS:
+		for entry in group[1]:
+			var id: String = entry[0]
+			if id.begins_with("k_") and id != "k_f":
+				assert(VoiceCommands.KEYS.has(id), "%s has no keys" % id)
+			if id.begins_with("media_") or id.begins_with("pc_"):
+				assert(VoiceCommands.MEDIA_KEYS.has(id), "%s has no media key" % id)
+	for code in VoiceCommands.LANGUAGE_NAMES.values():
+		assert(code in VoiceCommands.LANGUAGE_CODES, code)
+	# The Screens tab's buttons by their names (VoiceMenu).
+	var menu := []
+	for label in ["Monitors", "Virtual", "Grid Mode"]:
+		menu.append({"label": label, "names": VoiceMenu.names_for(label)})
+	for c in [["monitors 2", "Monitors", "2"], ["virtual monitors 1", "Virtual", "1"], ["grid mode off", "Grid Mode", "off"], ["great mode off", "Grid Mode", "off"]]:
+		var key: String = VoiceCommands.command_key(c[0], false)["key"]
+		var hit: Dictionary = VoiceMenu.parse(key, menu)
+		assert(not hit.is_empty() and hit["entry"]["label"] == c[1] and hit["rest"] == c[2], "'%s' -> %s" % [c[0], str(hit)])
+
 func _init():
 	# Plain commands and everyday wording around them.
 	_expect("Select all.", "k_select_all")
@@ -79,6 +150,7 @@ func _init():
 	_expect("Convergence thirty", "convergence_n", 30)
 	_expect("Custom buttons off", "buttons_off")
 	_menu_commands()
+	_newer_commands()
 	# Sentences are typed, not run.
 	_expect("I turned the volume up to 80 yesterday", "")
 	_expect("please select all of the files", "")

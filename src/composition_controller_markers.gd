@@ -15,8 +15,20 @@ var _left_rest_position := Vector3.ZERO
 var _right_rest_position_valid := false
 var _left_rest_position_valid := false
 
+## Steam Frame: the two faint circles are drawn in the 3D scene, not
+## as layers: SteamVR allows Nightfall 13 layer pictures, and these held two
+## the whole time (hidden by shrinking, so never given up).
+var in_scene := false
+
 func setup(scene_root: Node, xr_origin: Node3D) -> void:
 	if right_layer or left_layer:
+		return
+	in_scene = MenuSchema._IS_FRAME
+	if in_scene:
+		right_layer = _make_scene_marker("SceneMarkerRight")
+		left_layer = _make_scene_marker("SceneMarkerLeft")
+		xr_origin.add_child(right_layer)
+		xr_origin.add_child(left_layer)
 		return
 	for side in [&"right", &"left"]:
 		var layer := _make_layer("CompMarker%sLayer" % String(side).capitalize())
@@ -37,6 +49,38 @@ func setup(scene_root: Node, xr_origin: Node3D) -> void:
 			left_layer = layer
 			left_viewport = viewport
 			left_circle = circle
+
+## The same circle as circle_cursor.gdshader draws, on a small square in the
+## 3D scene, drawn over the scene (as the layer was) and never in shadow.
+const SCENE_MARKER_SHADER := """shader_type spatial;
+render_mode unshaded, blend_mix, depth_test_disabled, cull_disabled, shadows_disabled;
+uniform float alpha_mult = 1.0;
+void fragment() {
+	float dist = distance(UV, vec2(0.5));
+	ALBEDO = vec3(1.0);
+	ALPHA = smoothstep(0.42, 0.405, dist) * 0.3 * alpha_mult;
+}
+"""
+
+static func scene_marker_shader() -> Shader:
+	var shader := Shader.new()
+	shader.code = SCENE_MARKER_SHADER
+	return shader
+
+func _make_scene_marker(marker_name: String) -> MeshInstance3D:
+	var marker := MeshInstance3D.new()
+	marker.name = marker_name
+	var quad := QuadMesh.new()
+	quad.size = QUAD_SIZE
+	marker.mesh = quad
+	var material := ShaderMaterial.new()
+	material.shader = scene_marker_shader()
+	material.render_priority = Material.RENDER_PRIORITY_MAX
+	material.set_shader_parameter("alpha_mult", IDLE_ALPHA)
+	marker.material_override = material
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	marker.visible = false
+	return marker
 
 func _make_layer(layer_name: String) -> Node3D:
 	var layer = OpenXRCompositionLayerQuad.new()
@@ -86,12 +130,13 @@ func update(active: bool, camera_basis: Basis, right_hand: XRController3D,
 	if not active:
 		for layer in [right_layer, left_layer]:
 			_set_hidden(layer, true)
-			if layer:
+			if layer and not in_scene:
 				_set_viewport_active(layer.get_layer_viewport(), false)
 		return
-	for layer in [right_layer, left_layer]:
-		if layer:
-			_set_viewport_active(layer.get_layer_viewport(), true)
+	if not in_scene:
+		for layer in [right_layer, left_layer]:
+			if layer:
+				_set_viewport_active(layer.get_layer_viewport(), true)
 	_update_one(right_layer, right_circle, right_hand, camera_basis,
 		right_resting or using_hand_tracking, using_hand_tracking,
 		_right_rest_position, _right_rest_position_valid)
@@ -113,6 +158,9 @@ func _update_one(layer: Node3D, circle: ColorRect, hand: XRController3D,
 	# position rather than following the user's hand.
 	layer.global_position = rest_position if use_rest_position and rest_position_valid \
 		else hand.global_position
+	if in_scene:
+		layer.visible = true
+		return
 	layer.set_quad_size(QUAD_SIZE)
 	if circle and circle.material:
 		circle.material.set_shader_parameter("alpha_mult", IDLE_ALPHA)
@@ -120,6 +168,9 @@ func _update_one(layer: Node3D, circle: ColorRect, hand: XRController3D,
 
 func _set_hidden(layer: Node3D, hidden: bool) -> void:
 	if not layer:
+		return
+	if in_scene:
+		layer.visible = not hidden
 		return
 	if hidden:
 		layer.set_quad_size(Vector2(0.0001, 0.0001))

@@ -2,6 +2,8 @@
 #include "yuv_shader.h"
 #include <godot_cpp/variant/utility_functions.hpp>
 #include <cstring>
+#include <algorithm>
+#include <chrono>
 
 #include "nf_log.h"
 
@@ -38,7 +40,22 @@ TextureUploader::TextureUploader() {
 }
 
 TextureUploader::~TextureUploader() {
+    // Steam Frame: with Godot's separate render thread, work queued with
+    // call_on_render_thread (perform_gpu_update, the cleanup below) runs later
+    // on that thread, and callable_mp keeps no reference: run after this
+    // object is freed, it would lock a freed texture_mutex and crash. Queue
+    // the cleanup and wait for the render thread to finish everything queued
+    // before this object goes. On the render thread itself, clean up now.
+    RenderingServer *rs = RenderingServer::get_singleton();
+    if (rs && rs->is_on_render_thread()) {
+        current_color_transfer_type_.store(0);
+        _render_thread_cleanup();
+        return;
+    }
     cleanup();
+    if (rs) {
+        rs->force_sync();
+    }
 }
 
 void TextureUploader::set_active(bool nv12) {
@@ -546,6 +563,13 @@ void TextureUploader::update_from_frame(AVFrame *frame) {
 
 bool TextureUploader::update_from_nv12_strided(int width, int height, const uint8_t *y, int y_pitch, const uint8_t *uv, int uv_pitch) {
     if (!y || !uv || !use_shader_conversion || !rd || !is_nv12) return false;
+    if (smooth_on_.load()) {
+        // Smooth Video: the picture waits; smooth_tick() uploads it when due.
+        const int64_t now_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+        smooth_queue_.push(width, height, y, y_pitch, uv, uv_pitch, next_frame_pc_us_.load(), now_us);
+        return true;
+    }
     RenderingServer *rs = RenderingServer::get_singleton();
     {
         std::lock_guard<godot::Mutex> lock(*(texture_mutex.ptr()));
@@ -1604,11 +1628,55 @@ void TextureUploader::perform_gpu_update() {
     }
 }
 
+void TextureUploader::set_smooth_video(bool on, int delay_us) {
+    smooth_delay_us_.store(std::clamp(delay_us, 1000, 50000));
+    if (smooth_on_.exchange(on) != on) {
+        smooth_queue_.clear();
+        smooth_queue_.take_stats();
+        NF_LOG("TextureUploader", "Smooth Video %s (delay %d us)", on ? "on" : "off", smooth_delay_us_.load());
+    }
+}
+
+void TextureUploader::set_next_frame_pc_time(int64_t pc_us) {
+    next_frame_pc_us_.store(pc_us);
+}
+
+void TextureUploader::smooth_tick() {
+    if (!smooth_on_.load()) return;
+    RenderingServer *rs = RenderingServer::get_singleton();
+    if (rs) rs->call_on_render_thread(callable_mp(this, &TextureUploader::_render_thread_smooth_tick));
+}
+
+void TextureUploader::_render_thread_smooth_tick() {
+    if (!rd || !smooth_on_.load()) return;
+    const int64_t now_us = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (!smooth_queue_.take(now_us, smooth_delay_us_.load(), smooth_frame_)) return;
+    std::lock_guard<godot::Mutex> lock(*(texture_mutex.ptr()));
+    if (rd_texture_rid[0].is_valid() && smooth_frame_.y.size() > 0)
+        rd->texture_update(rd_texture_rid[0], 0, smooth_frame_.y);
+    if (rd_texture_rid[1].is_valid() && smooth_frame_.uv.size() > 0)
+        rd->texture_update(rd_texture_rid[1], 0, smooth_frame_.uv);
+    new_frame_available_.store(true);
+}
+
+Dictionary TextureUploader::take_smooth_stats() {
+    SmoothVideoQueue<PackedByteArray>::Stats st = smooth_queue_.take_stats();
+    Dictionary d;
+    d["shown"] = st.shown;
+    d["skipped"] = st.skipped;
+    d["overflowed"] = st.overflowed;
+    d["held_ms"] = st.shown > 0 ? double(st.held_us) / double(st.shown) / 1000.0 : 0.0;
+    d["waiting"] = int(smooth_queue_.waiting());
+    return d;
+}
+
 void TextureUploader::cleanup() {
     // HDR mode is connection-scoped. Do not let a previous session's PQ flag
     // survive in the persistent uploader/material while the next decoder is
     // being created (the protocol will set it again if that stream is HDR).
     current_color_transfer_type_.store(0);
+    smooth_queue_.clear(); // No pictures from the last stream
     RenderingServer *rs = RenderingServer::get_singleton();
     if (!rs) return;
     rs->call_on_render_thread(callable_mp(this, &TextureUploader::_render_thread_cleanup));
@@ -2064,8 +2132,8 @@ void TextureUploader::set_native_depth_capture_crop(PackedFloat32Array crop) {
         gles_depth_crop_[2] = gles_depth_crop_[3] = 1.0f;
     }
 #else
-    // Native depth capture is Android-only (upstream 0.9.0 left this body
-    // unguarded, which doesn't compile elsewhere).
+    // Native depth capture is Android-only; guarded so that this file also
+    // compiles for the Steam Frame's Linux build.
     (void)crop;
 #endif
 }
@@ -2109,6 +2177,9 @@ void TextureUploader::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_shader_material"), &TextureUploader::get_shader_material);
     ClassDB::bind_method(D_METHOD("perform_gpu_update"), &TextureUploader::perform_gpu_update);
     ClassDB::bind_method(D_METHOD("consume_new_frame"), &TextureUploader::consume_new_frame);
+    ClassDB::bind_method(D_METHOD("set_smooth_video", "on", "delay_us"), &TextureUploader::set_smooth_video);
+    ClassDB::bind_method(D_METHOD("smooth_tick"), &TextureUploader::smooth_tick);
+    ClassDB::bind_method(D_METHOD("take_smooth_stats"), &TextureUploader::take_smooth_stats);
     ClassDB::bind_method(D_METHOD("supports_native_depth_capture"), &TextureUploader::supports_native_depth_capture);
     ClassDB::bind_method(D_METHOD("request_native_depth_capture", "width", "height"), &TextureUploader::request_native_depth_capture);
     ClassDB::bind_method(D_METHOD("set_native_depth_capture_crop", "crop"), &TextureUploader::set_native_depth_capture_crop);

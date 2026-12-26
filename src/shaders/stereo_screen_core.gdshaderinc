@@ -1,4 +1,7 @@
 uniform sampler2D main_texture : source_color, filter_linear, repeat_disable;
+// Steam Frame (Curved Screen: Layer, not offered in the menu): which eye to draw, for a camera
+// outside the headset's own view, where VIEW_INDEX is always 0. -1: VIEW_INDEX.
+instance uniform int view_override = -1;
 uniform sampler2D depth_texture : hint_default_white, filter_linear_mipmap;
 // True when depth_texture holds its rows bottom first (see
 // yuv_display_core.gdshaderinc); these reads flip to match.
@@ -250,21 +253,19 @@ float bilateral_depth(vec2 uv, out float dlo, out float dhi) {
 // drawn smaller than 4K doesn't alias text. fp = fwidth(uv) from fragment().
 // Steam Frame, In-Scene Picture: Fast. The full version below reads the video
 // up to 16 times per pixel and turns each reading into colour (two or three
-// texture reads and six pow() each). At 3408x3408 per eye that took a screen
-// drawn in the scene past the 72 fps frame budget (5k log: 14.5 ms of GPU
-// time looking at the screen, 5.6 ms looking away). This one takes at most
+// texture reads and six pow() each). At 3408x3408 per eye that takes a screen
+// drawn in the scene past the 72 fps frame budget. This one takes at most
 // four readings of the brightness plane, placed so bilinear filtering covers
 // the same footprint, reads the colour planes once and converts once.
 //
-// Two things here were each tried the other way and measured:
+// Two choices here matter:
 // - The colour planes are read once, at the middle (they hold half the detail
-//   of the brightness plane to begin with). Reading them at every tap (5l,
-//   5m, 5r) cost about 3 ms a frame on the headset looking at the screen
-//   (5r log: 11.2 ms against 5n's 8.0) and dropped it below 72 fps.
+//   of the brightness plane to begin with). Reading them at every tap costs
+//   about 3 ms a frame on the headset, enough to drop below 72 fps.
 // - The conversion uses srgb_to_linear(), the same curve as the full filter.
-//   A polynomial in its place (5n to 5q) saved nothing measurable and drew
-//   dark tones up to four 8-bit steps too dark: shadows on a curved screen
-//   looked harsher than on a flat one.
+//   A polynomial in its place saves nothing measurable and draws dark tones
+//   up to four 8-bit steps too dark: shadows on a curved screen would look
+//   harsher than on a flat one.
 vec3 footprint_stream_fast(vec2 uv, vec2 fp) {
 	vec2 ts = (yuv_mode > 0) ? vec2(textureSize(tex_y, 0)) : vec2(textureSize(main_texture, 0));
 	vec2 texels = fp * ts;
@@ -342,14 +343,15 @@ vec3 filtered_stream(vec2 uv) {
 }
 
 void fragment() {
+	int view_idx = view_override >= 0 ? view_override : int(VIEW_INDEX);
 	vec2 tile_uv = UV;
 
 	if (stereo_mode == 1) {
-		tile_uv = (int(VIEW_INDEX) == 0)
+		tile_uv = (view_idx == 0)
 			? vec2(tile_uv.x * 0.5, tile_uv.y)
 			: vec2(tile_uv.x * 0.5 + 0.5, tile_uv.y);
 	} else if (stereo_mode == 2) {
-		tile_uv = (int(VIEW_INDEX) == 0)
+		tile_uv = (view_idx == 0)
 			? vec2(tile_uv.x * 0.5, tile_uv.y * 0.5 + 0.25)
 			: vec2(tile_uv.x * 0.5 + 0.5, tile_uv.y * 0.5 + 0.25);
 	}
@@ -382,7 +384,7 @@ void fragment() {
 
 		float shift = parallax * depth_diff;
 
-		bool is_left = (int(VIEW_INDEX) == 0);
+		bool is_left = (view_idx == 0);
 		float eye_sign = is_left ? -1.0 : 1.0;
 
 		if ((depth - convergence) < 0.0) {
@@ -415,7 +417,7 @@ void fragment() {
 		float disp_texels = parallax * low_res_width;
 		int reach = int(ceil(abs(disp_texels) * max(convergence, 1.0 - convergence))) + 2;
 		vec2 enc = texture(offset_texture, tile_uv).rg;
-		bool is_left = (int(VIEW_INDEX) == 0);
+		bool is_left = (view_idx == 0);
 		float eye_off = (is_left ? enc.r : enc.g) - 0.5;
 		float tc_x = tile_uv.x + eye_off * 2.0 * float(reach) / low_res_width;
 		float disparity = is_left ? parallax : -parallax;
@@ -490,7 +492,7 @@ void fragment() {
 			depth_here = mix(depth_here, snapped, 0.6);
 		}
 
-		bool is_left = (int(VIEW_INDEX) == 0);
+		bool is_left = (view_idx == 0);
 		float eye_sign = is_left ? -1.0 : 1.0;
 
 		// Solve e(t) = t + eye_sign * parallax * (depth(uv.x + t) - convergence) = 0

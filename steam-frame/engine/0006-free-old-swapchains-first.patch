@@ -1,0 +1,86 @@
+--- a/servers/rendering/rendering_device.h
++++ b/servers/rendering/rendering_device.h
+@@ -1924,6 +1924,9 @@
+ 
+ 	void submit();
+ 	void sync();
++	// Nightfall (0006): waits for the graphics chip to finish the frames already
++	// sent, so the OpenXR module can free swapchains they drew into right away.
++	void stall_for_previous_frames() { _stall_for_previous_frames(); }
+ 
+ 	enum MemoryType {
+ 		MEMORY_TEXTURES,
+--- a/modules/openxr/openxr_api.cpp
++++ b/modules/openxr/openxr_api.cpp
+@@ -30,6 +30,8 @@
+ 
+ #include "openxr_api.h"
+ 
++#include "servers/rendering/rendering_device.h"
++
+ #include "action_map/openxr_interaction_profile_metadata.h"
+ #include "openxr_interface.h"
+ #include "openxr_util.h"
+@@ -2612,12 +2614,38 @@
+ 		}
+ 	}
+ 
++	// Nightfall (0006): after a failed rebuild, wait a few frames before trying again.
++	static int swapchain_retry_wait = 0;
++	if (should_recreate_swapchain && swapchain_retry_wait > 0) {
++		swapchain_retry_wait--;
++		return false;
++	}
++
+ 	if (should_recreate_swapchain) {
+ 		// Out with the old.
+ 		free_main_swapchains();
+ 
++		// Nightfall (0006): free the old swapchains before making the new ones, so
++		// the runtime never holds both at once (SteamVR refused the new ones with
++		// XR_ERROR_LIMIT_REACHED). First let the graphics chip finish the frames
++		// that drew into them; their images were released at the end of those frames.
++		RenderingDevice *rd = RenderingDevice::get_singleton();
++		if (rd) {
++			rd->stall_for_previous_frames();
++		}
++		OpenXRSwapChainInfo::free_queued();
++
+ 		// In with the new.
+-		create_main_swapchains(swapchain_size);
++		if (!create_main_swapchains(swapchain_size)) {
++			// Nightfall (0006): don't carry on with broken swapchains: free what was
++			// made, show nothing for a moment, and try again.
++			print_line("OpenXR: making the eye pictures failed; trying again shortly");
++			free_main_swapchains();
++			OpenXRSwapChainInfo::free_queued();
++			render_state.main_swapchain_size = Size2i();
++			swapchain_retry_wait = 30;
++			return false;
++		}
+ 	}
+ 
+ 	// Acquire our images
+--- a/modules/openxr/extensions/openxr_frame_synthesis_extension.cpp
++++ b/modules/openxr/extensions/openxr_frame_synthesis_extension.cpp
+@@ -33,6 +33,7 @@
+ #include "core/config/project_settings.h"
+ #include "core/object/callable_mp.h"
+ #include "core/object/class_db.h"
++#include "servers/rendering/rendering_device.h"
+ #include "servers/rendering/rendering_server.h"
+ #include "servers/xr/xr_server.h"
+ 
+@@ -179,6 +180,12 @@
+ 
+ 	// Out with the old.
+ 	free_swapchains();
++	// Nightfall (0006): and free them now, before making the new ones, so the
++	// runtime never holds both. The graphics chip finishes earlier frames first.
++	if (RenderingDevice *rd = RenderingDevice::get_singleton()) {
++		rd->stall_for_previous_frames();
++	}
++	OpenXRAPI::OpenXRSwapChainInfo::free_queued();
+ 
+ 	// We only support stereo.
+ 	size_t view_count = render_state.config_views.size();

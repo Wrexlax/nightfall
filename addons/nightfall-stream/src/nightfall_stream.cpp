@@ -385,6 +385,7 @@ Dictionary NightfallStream::get_meteor_mic_status() const {
     status["packets"] = meteor_mic_ ? static_cast<int64_t>(meteor_mic_->packets_sent()) : 0;
     status["level"] = meteor_mic_ ? meteor_mic_->level() : 0.0f;
     status["error"] = meteor_mic_ ? String::utf8(meteor_mic_->error().c_str()) : String();
+    status["session"] = meteor_mic_ ? String::utf8(meteor_mic_->session_key_hex().c_str()) : String();
     return status;
 }
 
@@ -401,6 +402,10 @@ Ref<InputBridge> NightfallStream::get_input_bridge() const {
 Ref<DepthBridge> NightfallStream::get_depth_bridge() const {
     if (stream_connection_) return stream_connection_->get_depth_bridge();
     return nullptr;
+}
+
+int NightfallStream::get_network_frames_lost() const {
+    return stream_connection_ ? stream_connection_->get_network_frames_lost() : 0;
 }
 
 int NightfallStream::get_frames_dropped() const {
@@ -442,6 +447,14 @@ void NightfallStream::set_second_link_control(bool enabled) {
 
 bool NightfallStream::request_keyframe() {
     return stream_connection_ ? stream_connection_->request_keyframe() : false;
+}
+
+void NightfallStream::set_scan_guard_wanted(bool wanted) {
+    if (stream_connection_) stream_connection_->set_scan_guard_wanted(wanted);
+}
+
+void NightfallStream::set_scan_guard_hold(bool hold) {
+    if (stream_connection_) stream_connection_->set_scan_guard_hold(hold);
 }
 
 void NightfallStream::set_second_link_watch(bool enabled) {
@@ -785,6 +798,7 @@ void NightfallStream::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_input_bridge"), &NightfallStream::get_input_bridge);
     ClassDB::bind_method(D_METHOD("get_depth_bridge"), &NightfallStream::get_depth_bridge);
     ClassDB::bind_method(D_METHOD("get_frames_dropped"), &NightfallStream::get_frames_dropped);
+    ClassDB::bind_method(D_METHOD("get_network_frames_lost"), &NightfallStream::get_network_frames_lost);
     ClassDB::bind_method(D_METHOD("get_frames_decoded"), &NightfallStream::get_frames_decoded);
     ClassDB::bind_method(D_METHOD("get_presented_frame_number"), &NightfallStream::get_presented_frame_number);
     ClassDB::bind_method(D_METHOD("get_decode_queue_size"), &NightfallStream::get_decode_queue_size);
@@ -794,6 +808,8 @@ void NightfallStream::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_second_link_stats"), &NightfallStream::get_second_link_stats);
     ClassDB::bind_method(D_METHOD("set_second_link_choice", "choice", "rev"), &NightfallStream::set_second_link_choice);
     ClassDB::bind_method(D_METHOD("set_second_link_watch", "enabled"), &NightfallStream::set_second_link_watch);
+    ClassDB::bind_method(D_METHOD("set_scan_guard_hold", "hold"), &NightfallStream::set_scan_guard_hold);
+    ClassDB::bind_method(D_METHOD("set_scan_guard_wanted", "wanted"), &NightfallStream::set_scan_guard_wanted);
     ClassDB::bind_method(D_METHOD("request_keyframe"), &NightfallStream::request_keyframe);
     ClassDB::bind_method(D_METHOD("set_second_link_control", "enabled"), &NightfallStream::set_second_link_control);
     ClassDB::bind_method(D_METHOD("take_performance_stats"), &NightfallStream::take_performance_stats);

@@ -284,8 +284,8 @@ void VoiceTyper::stop_recording(bool transcribe) {
         p.no_context = true;
         // With timestamps. Without them whisper.cpp takes the model's first
         // "end of text" as the end of the whole clip, and what was said after
-        // it is lost: 7s log, 34 characters back from 10 seconds of speech,
-        // 50 from 14: whole parts of sentences were cut off, though long pauses are already shortened above. With
+        // it is lost: whole parts of sentences go missing, even with long
+        // pauses already shortened above. With
         // them, whisper.cpp goes on from where the model stopped until the
         // clip is used up, at the cost of listening again from that point
         // (made cheaper below by handing the clip over a stretch at a time).
@@ -307,8 +307,7 @@ void VoiceTyper::stop_recording(bool transcribe) {
         // The model stops at a pause now and then, and with timestamps
         // whisper.cpp then listens again from where it stopped. Left to do
         // that itself it listens to a window as long as the whole clip each
-        // time: in the 7v log 30 seconds of speech took 9.6 s to work out
-        // when it listened once and 21 to 23 s when it listened twice. So the
+        // time, which can more than double how long a long clip takes. So the
         // clip is handed over a stretch at a time instead. whisper.cpp is
         // stopped as it is about to listen again (the encoder callback), what
         // it has made of the stretch so far is kept, and the next stretch

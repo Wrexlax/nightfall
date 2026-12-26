@@ -2,7 +2,7 @@ class_name FrameSecondLink
 extends RefCounted
 
 ## Steam Frame: the stream's picture and sound over two network paths at once
-## ("Multi-Link" for a stream that passes through Nightfall Meteor).
+## ("Multi-Link" for a stream that passes through Nightfall Frame Meteor).
 ##
 ## The headset reaches the PC over the home Wi-Fi and over the wireless
 ## adapter's direct link (the headset is that link's access point, the PC's
@@ -16,14 +16,10 @@ extends RefCounted
 ## - Meteor sends a copy of each video and audio packet to both addresses
 ##   (meteor/src/proxy.rs, "second-link").
 ##
-## First build of this (7s): picture and sound only. The controls still use
-## the one link the stream started on, so a link that dies outright still
-## ends the stream. What this build is for is the counts in the log.
-##
 ## No address is logged: links are named by their interface.
 
 ## Which links carry the picture and sound (AppSettings.frame_link_mode), and
-## the names on the Stream Link button. "First" is the link the stream started
+## the names on the Stream Connection button. "First" is the link the stream started
 ## on (Wi-Fi, for now always), "second" the other (the adapter's).
 const MODE_BOTH := 0
 const MODE_FIRST_ONLY := 1
@@ -31,22 +27,22 @@ const MODE_SECOND_ONLY := 2
 const MODE_LABELS: Array[String] = ["Multi-Link", "Wi-Fi only", "Adapter first"]
 ## The button's tooltip for each (two lines at most).
 const MODE_TIPS: Array[String] = [
-	"Picture and sound over Wi-Fi and the wireless adapter at once; the first copy to arrive is used.\nThe steadiest. Needs the adapter and Meteor on the PC; can also be chosen in Meteor's menu.",
-	"Picture and sound over Wi-Fi alone; the wireless adapter is not used.\nCan also be chosen in Meteor's menu on the PC.",
-	"Picture and sound over the adapter alone while its signal holds. If it is lost the stream moves\nto Wi-Fi by itself, and back when the adapter returns. Can also be chosen in Meteor's menu.",
+	"The stream over Wi-Fi and the wireless adapter at once; whichever copy arrives first is used.\nThe steadiest. Needs the adapter and Meteor on the PC; can also be chosen in Meteor's menu.",
+	"The stream over Wi-Fi alone; the wireless adapter is not used.\nCan also be chosen in Meteor's menu on the PC.",
+	"The stream over the adapter alone while its signal holds. If it is lost the stream moves\nto Wi-Fi by itself, and back when the adapter returns. Can also be chosen in Meteor's menu.",
 ]
 
 ## The tooltip while a stream runs that doesn't pass through Meteor: none of
 ## the choices can do anything in it.
-const NO_METEOR_TIP := "Stream Link needs Nightfall Meteor on your PC, and this stream isn't going through Meteor.\nStart Meteor on the PC, then reconnect. Until then the stream is over Wi-Fi alone."
+const NO_METEOR_TIP := "Stream Connection needs Meteor on your PC, and this stream isn't going through Meteor.\nStart Meteor on the PC, then reconnect. Until then the stream is over Wi-Fi alone."
 
-## The Stream Link button's tooltip: the chosen mode's, or NO_METEOR_TIP.
+## The Stream Connection button's tooltip: the chosen mode's, or NO_METEOR_TIP.
 static func tip(mode: int, streaming: bool, through_meteor: bool) -> String:
 	if streaming and not through_meteor:
 		return NO_METEOR_TIP
 	return MODE_TIPS[clampi(mode, 0, MODE_TIPS.size() - 1)]
 
-## What to tell someone who has just changed Stream Link when the choice can't
+## What to tell someone who has just changed Stream Connection when the choice can't
 ## take effect in the stream that is running; "" when it can, or no stream is.
 ## `offers`: this stream's Meteor knows second links; `found`: the PC has been
 ## found on the adapter's link.
@@ -54,9 +50,9 @@ static func unavailable_note(streaming: bool, through_meteor: bool, offers: bool
 	if not streaming:
 		return ""
 	if not through_meteor:
-		return "Stream Link needs Nightfall Meteor on your PC. This stream isn't going through Meteor."
+		return "Stream Connection needs Nightfall Frame Meteor on your PC. This stream isn't going through Meteor."
 	if not offers:
-		return "Stream Link needs a newer Nightfall Meteor on your PC (0.9.0-sf3 or later)."
+		return "Stream Connection needs a newer Nightfall Frame Meteor on your PC (0.9.0-sf3 or later)."
 	if not found and mode != MODE_FIRST_ONLY:
 		return "The PC's wireless adapter isn't answering: streaming over Wi-Fi alone. Still looking for it."
 	return ""
@@ -171,8 +167,8 @@ static func describe(now: Dictionary, before: Dictionary, first_name: String, se
 	var controls := describe_controls(now, before, first_name, second_name)
 	if second <= 0:
 		return text + ": nothing is arriving over %s" % second_name + controls
-	# Each packet once, however many copies came (a 7s library doesn't count
-	# that, and it is worked out roughly: one line there said 103%).
+	# Each packet once, however many copies came (an older stream library
+	# doesn't count that, so there it is worked out roughly).
 	var packets := int(now.get("packets", 0)) - int(before.get("packets", 0))
 	if packets <= 0:
 		packets = first + second - both

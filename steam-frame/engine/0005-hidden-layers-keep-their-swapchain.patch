@@ -1,0 +1,94 @@
+diff --git a/modules/openxr/extensions/openxr_composition_layer_extension.cpp b/modules/openxr/extensions/openxr_composition_layer_extension.cpp
+index 6bcff216be..9e5bb8aa8e 100644
+--- a/modules/openxr/extensions/openxr_composition_layer_extension.cpp
++++ b/modules/openxr/extensions/openxr_composition_layer_extension.cpp
+@@ -237,6 +237,17 @@ void OpenXRCompositionLayerExtension::_composition_layer_unregister_rt(RID p_lay
+ 	registered_composition_layers.erase(layer);
+ }
+ 
++void OpenXRCompositionLayerExtension::composition_layer_suspend(RID p_layer) {
++	RenderingServer::get_singleton()->call_on_render_thread(callable_mp(this, &OpenXRCompositionLayerExtension::_composition_layer_suspend_rt).bind(p_layer));
++}
++
++void OpenXRCompositionLayerExtension::_composition_layer_suspend_rt(RID p_layer) {
++	CompositionLayer *layer = composition_layer_owner.get_or_null(p_layer);
++	ERR_FAIL_NULL(layer);
++	registered_composition_layers.erase(layer);
++	layer->suspend();
++}
++
+ bool OpenXRCompositionLayerExtension::is_available(XrStructureType p_which) {
+ 	switch (p_which) {
+ 		case XR_TYPE_COMPOSITION_LAYER_QUAD: {
+@@ -300,6 +311,24 @@ void OpenXRCompositionLayerExtension::CompositionLayer::set_viewport(RID p_viewp
+ 	}
+ }
+ 
++// Nightfall: the layer is left out of the frame (it was just unregistered) but
++// keeps its swapchain. Its viewport stops drawing into the swapchain (so a
++// viewport that keeps updating cannot write into an image the compositor
++// owns), and an image still held is handed back. Showing the layer again
++// registers it, and on_pre_render() acquires from the same swapchain.
++void OpenXRCompositionLayerExtension::CompositionLayer::suspend() {
++	if (use_android_surface) {
++		return;
++	}
++	if (subviewport.viewport.is_valid()) {
++		RID rt = RenderingServer::get_singleton()->viewport_get_render_target(subviewport.viewport);
++		RSG::texture_storage->render_target_set_override(rt, RID(), RID(), RID(), RID());
++	}
++	if (subviewport.swapchain_info.get_swapchain() != XR_NULL_HANDLE && subviewport.swapchain_info.is_image_acquired()) {
++		subviewport.swapchain_info.release();
++	}
++}
++
+ void OpenXRCompositionLayerExtension::CompositionLayer::set_use_android_surface(bool p_use_android_surface, const Size2i &p_size) {
+ #ifdef ANDROID_ENABLED
+ 	if (p_use_android_surface == use_android_surface) {
+diff --git a/modules/openxr/extensions/openxr_composition_layer_extension.h b/modules/openxr/extensions/openxr_composition_layer_extension.h
+index 22b12ae7d7..ac9c8c17ea 100644
+--- a/modules/openxr/extensions/openxr_composition_layer_extension.h
++++ b/modules/openxr/extensions/openxr_composition_layer_extension.h
+@@ -131,6 +131,9 @@ public:
+ 
+ 	void composition_layer_register(RID p_layer);
+ 	void composition_layer_unregister(RID p_layer);
++	// Nightfall: leave the layer out of the frame but keep its swapchain, so
++	// showing it again does not make a new one (see CompositionLayer::suspend()).
++	void composition_layer_suspend(RID p_layer);
+ 
+ 	// This extension provides access to composition layers for displaying 2D content through the XR compositor.
+ 	// Declarations are made here, and implementations in the .cpp, to avoid having to include RenderingServer in a header.
+@@ -194,6 +197,7 @@ private:
+ 	void _composition_layer_free_rt(RID p_layer);
+ 	void _composition_layer_register_rt(RID p_layer);
+ 	void _composition_layer_unregister_rt(RID p_layer);
++	void _composition_layer_suspend_rt(RID p_layer);
+ 
+ #ifdef ANDROID_ENABLED
+ 	bool create_android_surface_swapchain(XrSwapchainCreateInfo *p_info, XrSwapchain *r_swapchain, jobject *r_surface);
+@@ -242,6 +246,7 @@ private:
+ 
+ 		void set_viewport(RID p_viewport, const Size2i &p_size);
+ 		void set_use_android_surface(bool p_use_android_surface, const Size2i &p_size);
++		void suspend();
+ 
+ 		void set_sort_order(int p_sort_order) { sort_order = p_sort_order; }
+ 		void set_alpha_blend(bool p_alpha_blend);
+diff --git a/modules/openxr/scene/openxr_composition_layer.cpp b/modules/openxr/scene/openxr_composition_layer.cpp
+index 852eeabff8..d52220e8c0 100644
+--- a/modules/openxr/scene/openxr_composition_layer.cpp
++++ b/modules/openxr/scene/openxr_composition_layer.cpp
+@@ -730,6 +730,12 @@ void OpenXRCompositionLayer::_notification(int p_what) {
+ 				if (is_visible_in_tree()) {
+ 					_setup_composition_layer();
+ 					update_transform();
++				} else if (layer_viewport && !use_android_surface && composition_layer_extension) {
++					// Nightfall: hiding keeps the swapchain (it was freed and
++					// made anew at every hide and show, which SteamVR must take
++					// in each time: a late frame at every menu open and close).
++					composition_layer_extension->composition_layer_suspend(composition_layer);
++					registered = false;
+ 				} else {
+ 					_clear_composition_layer();
+ 				}

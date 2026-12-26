@@ -26,6 +26,12 @@
 //! MIC_KDF_INFO, the nonce is the sequence number, and the header (bytes
 //! 0-47) is the additional data.
 //!
+//! Who may send: a headset that knows "register" (in discovery's
+//! microphone offer) first tells Meteor its session key over TCP
+//! from the streaming address (discovery's /meteor/mic/session, see
+//! `Mic::register`). A headset that never registers (an older build) goes by
+//! the address it streams from.
+//!
 //! Opus frames are decoded at playout, in sequence order. A lost one is
 //! rebuilt from the next packet's forward error correction when that has
 //! arrived, else from the decoder's loss concealment.
@@ -81,6 +87,9 @@ const FRAME_BYTES: usize = FRAME_SAMPLES * 2;
 const TARGET_FRAMES: usize = 4;
 /// More than this (120 ms) and the oldest frames are dropped.
 const MAX_FRAMES: usize = 12;
+/// This many frames missed in a row while packets keep arriving and the
+/// playout has run ahead of them, so start again from the newest (100 ms).
+const RESYNC_MISSES: u32 = 10;
 /// No packets for this long and the stream counts as stopped.
 const IDLE_AFTER: Duration = Duration::from_millis(500);
 const FRAME: Duration = Duration::from_millis(10);
@@ -136,6 +145,12 @@ pub struct MicStats {
     pub concealed: AtomicU64,
     pub dropped: AtomicU64,
     pub rejected: AtomicU64,
+    /// Frames that came after their turn (or a second time), not played.
+    pub late: AtomicU64,
+    /// Frames the headset marked as muted (played as silence).
+    pub muted_frames: AtomicU64,
+    /// Times the playout started again after running ahead of the packets.
+    pub resynced: AtomicU64,
 }
 
 /// A received frame, still encoded if it's Opus.
@@ -157,10 +172,47 @@ struct Jitter {
     session: Option<[u8; KEY_BYTES]>,
     /// That second address, once seen (for the log).
     also_from: Option<SocketAddr>,
+    /// Frames missed in a row while packets keep arriving.
+    misses: u32,
+}
+
+/// A registration stays live this long after it was made or a packet with
+/// its key was played.
+const REGISTRATION_IDLE: Duration = Duration::from_secs(60);
+
+/// A session key a streaming headset registered (`Mic::register`).
+struct Registration {
+    key: [u8; KEY_BYTES],
+    from: IpAddr,
+    used: Instant,
+}
+
+/// What a packet's session key is, against the registrations.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+enum Registered {
+    /// A live registration has this key.
+    Yes,
+    /// There are live registrations, none with this key.
+    Other,
+    /// None live: the earlier rule applies (a headset that doesn't register).
+    Nobody,
+}
+
+/// Whether a packet from `ip` (session key `session`) may be played.
+fn accepted(ip: IpAddr, registered: Registered, continuing: bool, streaming: bool) -> bool {
+    if ip.is_loopback() {
+        return true;
+    }
+    match registered {
+        Registered::Yes => crate::proxy::second_link_address_ok(ip),
+        Registered::Other => false,
+        Registered::Nobody => continuing || streaming,
+    }
 }
 
 pub struct Mic {
     pub port: u16,
+    registrations: Mutex<Vec<Registration>>,
     key: Arc<crate::crypto::MeteorKey>,
     /// AES-256-GCM keys by sender public key.
     keys: Mutex<Vec<([u8; KEY_BYTES], ring::aead::LessSafeKey)>>,
@@ -185,7 +237,7 @@ impl Mic {
         };
         let socket = match crate::net::udp_socket(port).await {
             Ok(socket) => socket,
-            Err(_) => match tokio::net::UdpSocket::bind(("0.0.0.0", port)).await {
+            Err(_) => match tokio::net::UdpSocket::bind((crate::net::ANY, port)).await {
                 Ok(socket) => socket,
                 Err(err) => {
                 log::warn!("Microphone passthrough is off: can't listen on UDP {port}: {err}");
@@ -201,6 +253,7 @@ impl Mic {
         log::info!("Microphone: UDP :{port} -> BlackHole (choose it as the input in apps), encrypted");
         let mic = Arc::new(Mic {
             port,
+            registrations: Mutex::default(),
             key,
             keys: Mutex::default(),
             stats: MicStats::default(),
@@ -217,6 +270,37 @@ impl Mic {
     }
 
     /// "idle" or "live from <address>".
+    /// A streaming headset's session key, told over TCP from `from`
+    /// (discovery's /meteor/mic/session; the caller has checked that `from`
+    /// streams through Meteor). A headset's newer registration replaces its older one.
+    pub fn register(&self, from: IpAddr, session: [u8; KEY_BYTES]) {
+        let Ok(mut list) = self.registrations.lock() else { return };
+        list.retain(|r| r.used.elapsed() < REGISTRATION_IDLE && r.from != from);
+        list.push(Registration { key: session, from, used: Instant::now() });
+        log::info!("Microphone session registered by {from}");
+    }
+
+    fn registered(&self, session: Option<[u8; KEY_BYTES]>) -> Registered {
+        let Ok(mut list) = self.registrations.lock() else { return Registered::Nobody };
+        list.retain(|r| r.used.elapsed() < REGISTRATION_IDLE);
+        if list.is_empty() {
+            Registered::Nobody
+        } else if session.is_some_and(|key| list.iter().any(|r| r.key == key)) {
+            Registered::Yes
+        } else {
+            Registered::Other
+        }
+    }
+
+    fn touch(&self, session: Option<[u8; KEY_BYTES]>) {
+        let Some(key) = session else { return };
+        if let Ok(mut list) = self.registrations.lock() {
+            for r in list.iter_mut().filter(|r| r.key == key) {
+                r.used = Instant::now();
+            }
+        }
+    }
+
     pub fn status(&self) -> String {
         let Ok(jitter) = self.jitter.lock() else { return String::new() };
         match (jitter.sender, jitter.last_packet) {
@@ -251,16 +335,25 @@ impl Mic {
             let continuing = self.jitter.lock().is_ok_and(|j| {
                 (j.sender == Some(from) || j.also_from == Some(from)) && j.last_packet.is_some_and(|t| t.elapsed() < Duration::from_secs(2))
             });
-            if !(ip.is_loopback() || continuing || allowed(ip)) {
-                // Only a client that is streaming through Meteor may send.
+            let session = session_key(&buf[..len]);
+            let registered = self.registered(session);
+            if !accepted(ip, registered, continuing, registered == Registered::Nobody && allowed(ip)) {
+                // Only the registered session, or (for a headset that doesn't
+                // register) a client that is streaming through Meteor.
                 if self.stats.rejected.fetch_add(1, Ordering::Relaxed) == 0 {
-                    log::warn!("Ignoring microphone packets from {from}: it isn't streaming through Meteor");
+                    if registered == Registered::Other {
+                        log::warn!("Ignoring microphone packets from {from}: not the microphone session the streaming headset registered");
+                    } else {
+                        log::warn!("Ignoring microphone packets from {from}: it isn't streaming through Meteor");
+                    }
                 }
                 continue;
             }
-            let session = session_key(&buf[..len]);
             let Some((seq, muted_on_headset, format, payload)) = self.open(&mut buf[..len], ip.is_loopback()) else { continue };
             self.stats.packets.fetch_add(1, Ordering::Relaxed);
+            if registered == Registered::Yes {
+                self.touch(session);
+            }
             let Ok(mut jitter) = self.jitter.lock() else { return };
             if jitter.sender != Some(from) {
                 if same_session(jitter.session, session) {
@@ -283,7 +376,11 @@ impl Mic {
             jitter.last_packet = Some(Instant::now());
             // Late, or already played.
             if jitter.next.is_some_and(|next| seq_before(seq, next)) {
+                self.stats.late.fetch_add(1, Ordering::Relaxed);
                 continue;
+            }
+            if muted_on_headset {
+                self.stats.muted_frames.fetch_add(1, Ordering::Relaxed);
             }
             let frame = match format {
                 _ if muted_on_headset => Frame::Pcm(vec![0u8; FRAME_BYTES]),
@@ -309,6 +406,15 @@ impl Mic {
         let silence = vec![0u8; FRAME_BYTES];
         let mut tick = Instant::now();
         let mut last_log = Instant::now();
+        // A line every 10 s while a stream plays, at the default log
+        // level, so a silent microphone can be traced (packets arriving? played?
+        // loud enough? taken by Windows?). The headset logs its own side as
+        // [METEOR-MIC] every 10 s too.
+        let mut last_report = Instant::now();
+        let mut report_base = [0u64; 6];
+        #[cfg(windows)]
+        let mut windows_base: u64 = 0;
+        let mut loudest: i32 = 0;
         let mut playing = false;
         // One per stream, so its state follows that stream's frames.
         let mut decoder: Option<opus::Decoder> = None;
@@ -360,6 +466,43 @@ impl Mic {
                 },
             };
             let data = if self.muted.load(Ordering::Relaxed) { &silence } else { pcm.as_ref().unwrap_or(&silence) };
+            for s in data.chunks_exact(2) {
+                loudest = loudest.max((i16::from_le_bytes([s[0], s[1]]) as i32).abs());
+            }
+            if last_report.elapsed() >= Duration::from_secs(10) {
+                last_report = Instant::now();
+                let now = [
+                    self.stats.packets.load(Ordering::Relaxed),
+                    self.stats.played.load(Ordering::Relaxed),
+                    self.stats.late.load(Ordering::Relaxed),
+                    self.stats.concealed.load(Ordering::Relaxed),
+                    self.stats.dropped.load(Ordering::Relaxed),
+                    self.stats.muted_frames.load(Ordering::Relaxed),
+                ];
+                let d: Vec<u64> = now.iter().zip(report_base.iter()).map(|(a, b)| a.saturating_sub(*b)).collect();
+                report_base = now;
+                let db = if loudest > 0 { 20.0 * (loudest as f64 / 32768.0).log10() } else { -100.0 };
+                // What Windows itself refused, and how often its stream was reopened.
+                #[cfg(windows)]
+                let windows = {
+                    let (refused, reopened) = device.windows_counts();
+                    let line = format!("; {} refused by Windows, reopened {} times so far", refused - windows_base, reopened);
+                    windows_base = refused;
+                    line
+                };
+                #[cfg(not(windows))]
+                let windows = String::new();
+                log::info!(
+                    "Microphone, last 10 s: {} packets, {} frames played, {} late or doubled, {} rebuilt, {} dropped, {} muted on the headset{}; loudest {:.0} dBFS; {} ms waiting for Windows{}; caught up {} times so far",
+                    d[0], d[1], d[2], d[3], d[4], d[5],
+                    if self.muted.load(Ordering::Relaxed) { "; muted in Meteor" } else { "" },
+                    db,
+                    device.fill().unwrap_or(0) / 96,
+                    windows,
+                    self.stats.resynced.load(Ordering::Relaxed)
+                );
+                loudest = 0;
+            }
             match device.write(data) {
                 Ok(true) => {
                     self.stats.played.fetch_add(1, Ordering::Relaxed);
@@ -417,6 +560,24 @@ impl Mic {
             }
         }
         let frame = jitter.frames.remove(&next);
+        // A delay longer than the 40 ms cushion lets the playout run ahead,
+        // and on its own clock every packet after that would come "late" and
+        // be thrown away, silently, while still counting as a live stream. So
+        // a run of misses starts the playout again from the packets that are
+        // arriving.
+        if frame.is_none() {
+            jitter.misses += 1;
+            if jitter.misses >= RESYNC_MISSES {
+                log::info!("Microphone: {} frames missed in a row while packets kept coming; starting again from the newest", jitter.misses);
+                self.stats.resynced.fetch_add(1, Ordering::Relaxed);
+                jitter.misses = 0;
+                jitter.next = None;
+                jitter.frames.clear();
+                return None;
+            }
+        } else {
+            jitter.misses = 0;
+        }
         jitter.next = Some(next.wrapping_add(1));
         Some(frame)
     }
@@ -502,6 +663,11 @@ struct VirtualMic {
     feed: std::sync::mpsc::SyncSender<Vec<u8>>,
     #[cfg(windows)]
     queued: Arc<std::sync::atomic::AtomicUsize>,
+    /// Frames Windows had no room for (VB-CABLE's buffer full), and times its stream was reopened.
+    #[cfg(windows)]
+    refused: Arc<AtomicU64>,
+    #[cfg(windows)]
+    reopened: Arc<AtomicU64>,
     /// 48 kHz mono samples the CoreAudio callback plays into BlackHole.
     #[cfg(target_os = "macos")]
     queue: Arc<Mutex<std::collections::VecDeque<i16>>>,
@@ -713,12 +879,14 @@ impl VirtualMic {
         let (feed, recv) = std::sync::mpsc::sync_channel(8);
         let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel(1);
         let queued = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let report = queued.clone();
+        let refused = Arc::new(AtomicU64::new(0));
+        let reopened = Arc::new(AtomicU64::new(0));
+        let (report, r2, r3) = (queued.clone(), refused.clone(), reopened.clone());
         std::thread::Builder::new().name("mic-wasapi".into())
-            .spawn(move || windows_audio(recv, ready_tx, report))
+            .spawn(move || windows_audio(recv, ready_tx, report, r2, r3))
             .map_err(|e| format!("can't start Windows audio thread: {e}"))?;
         ready_rx.recv().map_err(|_| "Windows audio thread exited during startup".to_string())??;
-        Ok(VirtualMic { feed, queued })
+        Ok(VirtualMic { feed, queued, refused, reopened })
     }
 
     fn write(&mut self, pcm: &[u8]) -> std::io::Result<bool> {
@@ -733,17 +901,33 @@ impl VirtualMic {
     fn fill(&self) -> Option<usize> {
         Some(self.queued.load(Ordering::Relaxed))
     }
+
+    /// (Frames Windows had no room for, times the stream was reopened) so far.
+    fn windows_counts(&self) -> (u64, u64) {
+        (self.refused.load(Ordering::Relaxed), self.reopened.load(Ordering::Relaxed))
+    }
 }
+
+/// If Windows takes no audio for this many frames in a row, or the stream
+/// reports an error, the VB-CABLE stream is closed and opened again, rather
+/// than dropping frames quietly or ending the thread for good.
+#[cfg(windows)]
+const STUCK_FRAMES: u32 = 100;
 
 #[cfg(windows)]
 fn windows_audio(
     recv: std::sync::mpsc::Receiver<Vec<u8>>,
     ready: std::sync::mpsc::SyncSender<Result<(), String>>,
     queued: Arc<std::sync::atomic::AtomicUsize>,
+    refused: Arc<AtomicU64>,
+    reopened: Arc<AtomicU64>,
 ) {
     use wasapi::{DeviceEnumerator, Direction, StreamMode, WaveFormat, SampleType};
-    let result = (|| -> Result<_, String> {
-        wasapi::initialize_mta().ok().map_err(|e| format!("can't initialize COM for audio: {e:?}"))?;
+    if let Err(e) = wasapi::initialize_mta().ok() {
+        let _ = ready.send(Err(format!("can't initialize COM for audio: {e:?}")));
+        return;
+    }
+    let open = |first: bool| -> Result<_, String> {
         let devices = DeviceEnumerator::new().map_err(|e| e.to_string())?
             .get_device_collection(&Direction::Render).map_err(|e| e.to_string())?;
         let device = (&devices).into_iter().filter_map(Result::ok)
@@ -752,7 +936,9 @@ fn windows_audio(
                 name.contains("cable input") || name.contains("cable-a input") || name.contains("cable-b input")
             }))
             .ok_or("VB-CABLE render device not found. Install VB-CABLE, then restart Meteor; select CABLE Output as the recording device in your app")?;
-        log::info!("Windows microphone output: {}", device.get_friendlyname().unwrap_or_default());
+        if first {
+            log::info!("Windows microphone output: {}", device.get_friendlyname().unwrap_or_default());
+        }
         let mut client = device.get_iaudioclient().map_err(|e| e.to_string())?;
         // Stereo, with the mono voice copied into both channels. Handing
         // Windows a mono stream left the up-mix to the audio engine, which on
@@ -765,12 +951,13 @@ fn windows_audio(
         let render = client.get_audiorenderclient().map_err(|e| e.to_string())?;
         client.start_stream().map_err(|e| e.to_string())?;
         Ok((client, render))
-    })();
-    let (client, render) = match result {
+    };
+    let (mut client, mut render) = match open(true) {
         Ok(pair) => { let _ = ready.send(Ok(())); pair }
         Err(err) => { let _ = ready.send(Err(err)); return; }
     };
     let mut stereo: Vec<u8> = Vec::new();
+    let mut stuck: u32 = 0;
     while let Ok(pcm) = recv.recv() {
         let frames = pcm.len() / 2;
         stereo.clear();
@@ -779,15 +966,35 @@ fn windows_audio(
             stereo.extend_from_slice(sample); // left
             stereo.extend_from_slice(sample); // right
         }
-        match client.get_available_space_in_frames() {
-            Ok(space) if space as usize >= frames => {
-                if let Err(err) = render.write_to_device(frames, &stereo, None) {
-                    log::warn!("VB-CABLE audio write failed: {err}");
-                    break;
+        let problem = match client.get_available_space_in_frames() {
+            Ok(space) if space as usize >= frames => match render.write_to_device(frames, &stereo, None) {
+                Ok(()) => { stuck = 0; None }
+                Err(err) => Some(format!("VB-CABLE audio write failed: {err}")),
+            },
+            Ok(_) => {
+                refused.fetch_add(1, Ordering::Relaxed);
+                stuck += 1;
+                (stuck >= STUCK_FRAMES).then(|| format!("Windows took no microphone audio for {} ms (VB-CABLE's buffer full)", stuck * 10))
+            }
+            Err(err) => Some(format!("VB-CABLE audio buffer failed: {err}")),
+        };
+        if let Some(why) = problem {
+            log::warn!("{why}; opening VB-CABLE again");
+            let _ = client.stop_stream();
+            std::thread::sleep(Duration::from_millis(200));
+            match open(false) {
+                Ok((c, r)) => {
+                    client = c;
+                    render = r;
+                    stuck = 0;
+                    reopened.fetch_add(1, Ordering::Relaxed);
+                    log::info!("VB-CABLE opened again");
+                }
+                Err(err) => {
+                    log::warn!("Can't open VB-CABLE again: {err}; the microphone stops until Meteor restarts");
+                    return;
                 }
             }
-            Ok(_) => log::debug!("VB-CABLE audio buffer full; dropping one microphone frame"),
-            Err(err) => { log::warn!("VB-CABLE audio buffer failed: {err}"); break; }
         }
         if let Ok(frames) = client.get_current_padding() {
             queued.store(frames as usize * 2, Ordering::Relaxed);
@@ -917,6 +1124,41 @@ impl VirtualMic {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_registration_is_per_headset_and_says_which_key() {
+        let m = mic();
+        let lan: IpAddr = "192.168.1.20".parse().unwrap();
+        assert_eq!(m.registered(Some([1; KEY_BYTES])), Registered::Nobody);
+        m.register(lan, [1; KEY_BYTES]);
+        assert_eq!(m.registered(Some([1; KEY_BYTES])), Registered::Yes);
+        assert_eq!(m.registered(Some([2; KEY_BYTES])), Registered::Other);
+        assert_eq!(m.registered(None), Registered::Other, "a plain packet is not the registered session");
+        // The same headset's next session replaces its last one.
+        m.register(lan, [2; KEY_BYTES]);
+        assert_eq!(m.registered(Some([1; KEY_BYTES])), Registered::Other);
+        assert_eq!(m.registered(Some([2; KEY_BYTES])), Registered::Yes);
+    }
+
+    #[test]
+    fn a_registered_session_is_the_only_one_played() {
+        let lan: IpAddr = "192.168.1.20".parse().unwrap();
+        let adapter: IpAddr = "fe80::2".parse().unwrap();
+        let outside: IpAddr = "8.8.8.8".parse().unwrap();
+        let local: IpAddr = "127.0.0.1".parse().unwrap();
+        // Registered key.
+        assert!(accepted(lan, Registered::Yes, false, false));
+        assert!(accepted(adapter, Registered::Yes, false, false));
+        assert!(!accepted(outside, Registered::Yes, false, false));
+        // Another key while a registration is live.
+        assert!(!accepted(lan, Registered::Other, true, true));
+        // Nobody registered (an older headset): the earlier rule.
+        assert!(accepted(lan, Registered::Nobody, false, true));
+        assert!(accepted(lan, Registered::Nobody, true, false));
+        assert!(!accepted(lan, Registered::Nobody, false, false));
+        // Local tools (send_mic.py) as before.
+        assert!(accepted(local, Registered::Other, false, false));
+    }
+
     use super::*;
 
     #[test]
@@ -965,6 +1207,7 @@ mod tests {
     fn mic() -> Mic {
         Mic {
             port: 0,
+            registrations: Mutex::default(),
             key: Arc::new(crate::crypto::MeteorKey::from_seed([7u8; KEY_BYTES])),
             keys: Mutex::default(),
             stats: MicStats::default(),
@@ -1083,6 +1326,24 @@ mod tests {
         // A too-large Opus body is refused.
         let mut huge = encrypted_frame(&m, &client, 30, FORMAT_OPUS, &vec![0u8; MAX_OPUS_BYTES + 1]);
         assert!(m.open(&mut huge, false).is_none());
+    }
+
+    #[test]
+    fn jitter_buffer_catches_up_when_packets_run_late() {
+        // The playout ran ahead during a delay; packets kept coming but
+        // all "late". After RESYNC_MISSES misses it starts over and plays them.
+        let m = mic();
+        let mut j = Jitter { last_packet: Some(Instant::now()), next: Some(100), ..Default::default() };
+        for _ in 0..RESYNC_MISSES - 1 {
+            assert!(m.next_frame(&mut j).unwrap().is_none());
+        }
+        assert!(m.next_frame(&mut j).is_none(), "starts over on the tenth miss");
+        assert_eq!(j.next, None);
+        for seq in 80..80 + TARGET_FRAMES as u32 {
+            j.frames.insert(seq, Frame::Pcm(vec![seq as u8; FRAME_BYTES]));
+        }
+        assert_eq!(first(m.next_frame(&mut j).unwrap().unwrap()), 80);
+        assert_eq!(m.stats.resynced.load(Ordering::Relaxed), 1);
     }
 
     #[test]

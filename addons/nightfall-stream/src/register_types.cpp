@@ -26,6 +26,12 @@
 #include "voice/voice_typer.h"
 #endif
 
+#if defined(__linux__) && !defined(__ANDROID__)
+#include "layer_alpha_flag.h"
+#include <godot_cpp/classes/engine.hpp>
+static godot::NightfallLayerAlpha *layer_alpha_flag = nullptr;
+#endif
+
 #ifdef __ANDROID__
 #include "video/pyrowave_decoder.h"
 #endif
@@ -44,6 +50,17 @@ void initialize_nightfall_types(ModuleInitializationLevel p_level)
     }
 #endif
 
+#if defined(__linux__) && !defined(__ANDROID__)
+    // Layer Alpha test: an OpenXR extension wrapper must be registered before
+    // Godot creates its OpenXR instance (openxr module, SERVERS level).
+    if (p_level == MODULE_INITIALIZATION_LEVEL_CORE) {
+        GDREGISTER_CLASS(NightfallLayerAlpha);
+        layer_alpha_flag = memnew(NightfallLayerAlpha);
+        layer_alpha_flag->register_extension_wrapper();
+        Engine::get_singleton()->register_singleton("NightfallLayerAlpha", layer_alpha_flag);
+        return;
+    }
+#endif
     if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
         return;
     }
@@ -88,6 +105,8 @@ extern "C"
         init_obj.register_initializer(initialize_nightfall_types);
         init_obj.register_terminator(uninitialize_nightfall_types);
 #ifdef __ANDROID__
+        init_obj.set_minimum_library_initialization_level(MODULE_INITIALIZATION_LEVEL_CORE);
+#elif defined(__linux__)
         init_obj.set_minimum_library_initialization_level(MODULE_INITIALIZATION_LEVEL_CORE);
 #else
         init_obj.set_minimum_library_initialization_level(MODULE_INITIALIZATION_LEVEL_SCENE);

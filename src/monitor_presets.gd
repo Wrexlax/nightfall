@@ -45,8 +45,8 @@ static func _default(id: String, screens: Array) -> Dictionary:
 
 # The default presets: upstream's 8, verbatim from the spec ([gx,gy] = top-left
 # block of each screen's 2x2 footprint on the 8x4 grid, first entry is always
-# primary), plus one for a second screen on the left (added on the Steam
-# Frame, 6q: two screens could go right or above, not left).
+# primary), plus one for a second screen on the left (added for the Steam
+# Frame: without it, a second screen could go right or above but not left).
 # Compiled into the app (const, not loaded from a file) so a runtime bug or a
 # corrupted user:// file can never take these out - see
 # write_default_presets_snapshot() for the separate, non-authoritative,

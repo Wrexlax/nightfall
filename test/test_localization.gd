@@ -50,7 +50,7 @@ func _init():
 			_fail("%s.json is missing menu strings: %s" % [code, ", ".join(missing)])
 		for key in messages:
 			# Format strings must keep their placeholders.
-			if String(key).count("%s") != String(messages[key]).count("%s"):
+			if _placeholders(key) != _placeholders(messages[key]):
 				_fail("%s placeholder mismatch: %s" % [code, key])
 		if Localization.CJK_FONTS.has(code):
 			_assert_font_covers(code, messages)
@@ -86,6 +86,12 @@ func _init():
 	print("All localization tests passed")
 	quit()
 
+func _placeholders(text: String) -> PackedStringArray:
+	var found := PackedStringArray()
+	for hit in RegEx.create_from_string("%[sd]").search_all(text):
+		found.append(hit.get_string())
+	return found
+
 func _tooltip_lines(text: String, width: float) -> int:
 	var paragraph := TextParagraph.new()
 	paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
@@ -119,7 +125,38 @@ func _menu_tooltips() -> PackedStringArray:
 		for row in tab["rows"]:
 			for option in row["options"]:
 				tooltips.append(option["tooltip"])
+	for text in _buttons_tab_strings():
+		if text.ends_with("."):
+			tooltips.append(text)
 	return tooltips
+
+# What the Buttons tab shows: its pages' own words, the jobs a button can do
+# and their tooltips, and the names of the controls. The names of keyboard
+# keys (Enter, F1, Alt+Tab) and of the View button stay as they are printed.
+func _buttons_tab_strings() -> PackedStringArray:
+	var strings := PackedStringArray(ButtonBindings.JOB_TIPS.values())
+	strings.append(ButtonBindings.PC_MEDIA_TIP)
+	for id in ButtonBindings.ACTIONS:
+		var action: Array = ButtonBindings.ACTIONS[id]
+		if (not action[3] in ButtonBindings.PICKER_CATEGORIES or "(hold)" in action[0]) and action[0] != "Alt+Tab":
+			strings.append(action[0])
+	for category in ButtonBindings.CATEGORIES:
+		if not category[0] in ["windows", "nightfall"]: # names
+			strings.append(category[1])
+	for controls in [ButtonBindings.CONTROLS, ButtonBindings.PAD_CONTROLS, ButtonBindings.GAME_CONTROLS]:
+		for id in controls:
+			if String(controls[id][0]).length() > 1 and controls[id][0] != "View":
+				strings.append(controls[id][0])
+	var source := FileAccess.get_file_as_string("res://src/ui_controller.gd")
+	var from := source.find("func _bind_show(")
+	var body := source.substr(from, source.find("\nfunc ", from) - from)
+	var literal := RegEx.create_from_string("\"((?:[^\"\\\\]|\\\\.)*)\"")
+	for found in literal.search_all(body):
+		var text := found.get_string(1).c_unescape()
+		if RegEx.create_from_string("[A-Za-z]{2}").search(text) and text.contains(" ") and text != "%s: %s  -  %s":
+			strings.append(text)
+	assert(strings.size() > 150)
+	return strings
 
 # Every label, tooltip, and section title in the declarative menu.
 func _menu_strings() -> PackedStringArray:
@@ -134,4 +171,5 @@ func _menu_strings() -> PackedStringArray:
 			for option in row["options"]:
 				strings.append(option["label"])
 				strings.append(option["tooltip"])
+	strings.append_array(_buttons_tab_strings())
 	return strings

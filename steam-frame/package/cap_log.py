@@ -4,8 +4,8 @@
     Nightfall.arm64 ... 2>&1 | python3 -I cap_log.py <log file> [max megabytes]
 
 Two things, both because a log once grew by a thousand lines a second while
-the headset lay unworn (2026-11-17: 89 MB in 23 minutes; overnight it would
-have been gigabytes, written twice, since a cleaned copy is kept for sharing):
+the headset wasn't worn (89 MB in 23 minutes, and written twice, since a
+cleaned copy is kept for sharing):
 
 - A line, or a block of up to four lines, that keeps repeating is written
   once, followed by how many more times it came.
@@ -68,8 +68,7 @@ class Capper:
 
     def line(self, line):
         # Never written: the engine build's line with the eye tracker's
-        # reading (a diagnostic of builds 6f on; the app's own gaze lines
-        # are gone from the app itself).
+        # reading (a diagnostic line; nothing about where you look is kept).
         if line.startswith(NEVER_LOGGED):
             return
         if line.startswith(FOVEATION_STATE):

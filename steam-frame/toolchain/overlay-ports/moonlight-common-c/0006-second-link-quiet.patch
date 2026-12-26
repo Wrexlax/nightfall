@@ -1,0 +1,213 @@
+--- a/src/SecondLink.c
++++ b/src/SecondLink.c
+@@ -85,6 +85,25 @@
+ static uint8_t seenVia[65536];
+ static SECOND_LINK_STATS stats;
+ 
++// A second link that has gone quiet. When the headset walks out of the
++// adapter's range, what it sends to the adapter is not lost at once: it waits
++// in this device's queues for a station that no longer answers, and while it
++// waits, what goes out over the first link (Wi-Fi) stalls as well, for
++// seconds (a walk test: the microphone's Wi-Fi-only socket refused its
++// datagrams, "Resource temporarily unavailable", and the picture stopped).
++// So once nothing at all has come in over the second link for QUIET_MS
++// (picture, sound and control, of which the sound never stops), nothing more
++// is sent over it but one ping a second from each ping thread, which is how
++// Meteor and this side find the link again when it comes back. The first
++// packet heard over it again ends the pause.
++#define QUIET_MS 300
++#define PROBE_MS 1000
++static volatile uint64_t quietHeardAt;
++static volatile bool quietNow;
++static volatile uint64_t quietSince;
++static volatile uint64_t quietProbeAt[2];
++static volatile uint32_t quietSkipped;
++
+ static void applyControl(void);
+ 
+ void LiSetSecondLink(const char* address) {
+@@ -100,6 +119,11 @@
+     watchSilentWindows = watchGoodWindows = 0;
+     watchHaveSequence = false;
+     watchHoldTimed = true;
++    // A fresh link has QUIET_MS to be heard before sending pauses.
++    quietHeardAt = PltGetMillis();
++    quietNow = false;
++    quietProbeAt[0] = quietProbeAt[1] = 0;
++    quietSkipped = 0;
+     if (address == NULL || address[0] == 0) {
+         applyControl();
+         return;
+@@ -201,6 +225,61 @@
+     return true;
+ }
+ 
++void secondLinkHeard(void) {
++    uint64_t now = PltGetMillis();
++
++    quietHeardAt = now;
++    if (quietNow) {
++        quietNow = false;
++        stats.quiet = 0;
++        Limelog("Second link: heard again after %u ms; sending over it again (%u sends were skipped)\n",
++                (unsigned)(now - quietSince), (unsigned)quietSkipped);
++        quietSkipped = 0;
++    }
++}
++
++static bool secondLinkIsQuiet(void) {
++    uint64_t now;
++
++    if (quietNow) {
++        return true;
++    }
++    now = PltGetMillis();
++    if (now - quietHeardAt < QUIET_MS) {
++        return false;
++    }
++    quietNow = true;
++    quietSince = now;
++    stats.quiet = 1;
++    stats.quiets++;
++    Limelog("Second link: nothing came over it for %d ms; sending over it paused, one ping a second looks for it\n", QUIET_MS);
++    return true;
++}
++
++bool secondLinkSendNow(int probe) {
++    uint64_t now;
++
++    if (!secondSet) {
++        return false;
++    }
++    if (!secondLinkIsQuiet()) {
++        return true;
++    }
++    if (probe >= 0 && probe < 2) {
++        now = PltGetMillis();
++        if (quietProbeAt[probe] == 0 || now - quietProbeAt[probe] >= PROBE_MS) {
++            quietProbeAt[probe] = now;
++            return true;
++        }
++    }
++    quietSkipped++;
++    return false;
++}
++
++bool LiSecondLinkQuiet(void) {
++    return secondSet && secondLinkIsQuiet();
++}
++
+ void secondLinkCountVideo(const struct sockaddr_storage* from, unsigned short sequenceNumber) {
+     uint8_t via;
+     uint8_t* seen;
+@@ -213,6 +292,7 @@
+     via = ((const struct sockaddr_in*)from)->sin_addr.s_addr ==
+           ((const struct sockaddr_in*)&secondAddr)->sin_addr.s_addr ? VIA_SECOND : VIA_FIRST;
+     if (via == VIA_SECOND) {
++        secondLinkHeard();
+         stats.secondLinkPackets++;
+         watchSecond++;
+         // Holes in the second link's own numbering: packets it lost.
+@@ -269,6 +349,7 @@
+ void secondLinkHeardAudio(const struct sockaddr_storage* from) {
+     if (secondSet && from->ss_family == AF_INET &&
+         ((const struct sockaddr_in*)from)->sin_addr.s_addr == ((const struct sockaddr_in*)&secondAddr)->sin_addr.s_addr) {
++        secondLinkHeard();
+         watchSecondAudio++;
+     }
+ }
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -611,9 +611,19 @@
+     // Control-stream datagrams that came over each link (LiSetSecondLinkControl).
+     uint64_t controlFirstLink;
+     uint64_t controlSecondLink;
++    // Nothing has come over the second link for a moment, so sending over it
++    // is paused but for a ping a second (quiet), and how many times that has
++    // happened since LiSetSecondLink().
++    uint32_t quiet;
++    uint32_t quiets;
+ } SECOND_LINK_STATS;
+ void LiGetSecondLinkStats(SECOND_LINK_STATS* stats);
+ 
++// True while nothing has come over the second link for a moment (see
++// SecondLink.c): anything else sent over it (Meteor's microphone copies)
++// should be skipped until it is false again.
++bool LiSecondLinkQuiet(void);
++
+ // What the second link's pings tell Meteor. choice: 0 copies on both links, 1
+ // the second link first (alone while it holds), 2 no second link, -1 (the
+ // default) nothing: plain pings, for a Meteor that knows no better
+--- a/src/Limelight-internal.h
++++ b/src/Limelight-internal.h
+@@ -25,6 +25,8 @@
+ int secondLinkPing(const void* ping, int pingLength, char* out);
+ void secondLinkHeardAudio(const struct sockaddr_storage* from);
+ bool secondLinkWatch(void);
++bool secondLinkSendNow(int probe);
++void secondLinkHeard(void);
+ void secondLinkControlStarting(void);
+ void secondLinkStreamStarting(void);
+ extern int AppVersionQuad[4];
+--- a/src/AudioStream.c
++++ b/src/AudioStream.c
+@@ -60,7 +60,7 @@
+             {
+                 LC_SOCKADDR second;
+                 char ping[sizeof(AudioPingPayload) + 2];
+-                if (secondLinkAddress(&second, AudioPortNumber)) {
++                if (secondLinkAddress(&second, AudioPortNumber) && secondLinkSendNow(1)) {
+                     sendto(rtpSocket, ping, secondLinkPing(&AudioPingPayload, sizeof(AudioPingPayload), ping), 0, (struct sockaddr*)&second, AddrLen);
+                 }
+             }
+--- a/src/VideoStream.c
++++ b/src/VideoStream.c
+@@ -83,7 +83,7 @@
+             {
+                 LC_SOCKADDR second;
+                 char ping[sizeof(VideoPingPayload) + 2];
+-                if (secondLinkAddress(&second, VideoPortNumber)) {
++                if (secondLinkAddress(&second, VideoPortNumber) && secondLinkSendNow(0)) {
+                     sendto(rtpSocket, ping, secondLinkPing(&VideoPingPayload, sizeof(VideoPingPayload), ping), 0, (struct sockaddr*)&second, AddrLen);
+                 }
+             }
+@@ -103,7 +103,7 @@
+     LC_SOCKADDR second;
+     char ping[sizeof(VideoPingPayload) + 2];
+ 
+-    if (VideoPingPayload.payload[0] != 0 && secondLinkAddress(&second, VideoPortNumber)) {
++    if (VideoPingPayload.payload[0] != 0 && secondLinkAddress(&second, VideoPortNumber) && secondLinkSendNow(0)) {
+         sendto(rtpSocket, ping, secondLinkPing(&VideoPingPayload, sizeof(VideoPingPayload), ping), 0, (struct sockaddr*)&second, AddrLen);
+     }
+ }
+--- a/enet/unix.c
++++ b/enet/unix.c
+@@ -582,6 +582,10 @@
+ static struct sockaddr_storage secondLinkFirst, secondLinkSecond;
+ static socklen_t secondLinkFirstLength, secondLinkSecondLength;
+ static volatile int secondLinkSet;
++/* SecondLink.c: whether to send over the second path now, and that something
++   came over it. */
++extern _Bool secondLinkSendNow (int probe);
++extern void secondLinkHeard (void);
+ static ENetAddress secondLinkFirstLocal;
+ static unsigned long long secondLinkFromFirst, secondLinkFromSecond;
+ static unsigned char secondLinkTrailer [32];
+@@ -750,7 +754,8 @@
+        No local address is asked for: the route there picks it. Whether this
+        copy goes out or not is not the connection's business. */
+     if (secondLinkSet && peerAddress != NULL && bufferCount < 64 &&
+-        enet_second_link_same (& peerAddress -> address, & secondLinkFirst))
++        enet_second_link_same (& peerAddress -> address, & secondLinkFirst) &&
++        secondLinkSendNow (-1))
+     {
+         struct msghdr second;
+         struct iovec parts [65];
+@@ -918,6 +923,7 @@
+             ((const struct sockaddr_in *) & secondLinkSecond) -> sin_addr.s_addr)
+         {
+             secondLinkFromSecond ++;
++            secondLinkHeard ();
+             memcpy (& peerAddress -> address, & secondLinkFirst, sizeof (secondLinkFirst));
+             peerAddress -> addressLength = secondLinkFirstLength;
+             if (localAddress != NULL)

@@ -21,6 +21,41 @@ const GROUPS := [
 		["menu_hide", ["hide menu", "close menu", "menu off"], "hide menu", "Hide the menu"],
 		["keyboard_show", ["show keyboard", "open keyboard", "keyboard", "keyboard on"], "show keyboard", "Show the keyboard"],
 		["keyboard_hide", ["hide keyboard", "close keyboard", "keyboard off"], "hide keyboard", "Hide the keyboard"],
+		["reset_positions", ["reset positions", "default positions", "reset screen positions", "positions default"], "reset positions", "Menu and screens back to their default spots"],
+		["screen_size_n", ["screen size #", "screen width #"], "screen size 3", "Screen width in meters"],
+		["screen_bigger", ["bigger screen", "larger screen", "screen bigger", "screen larger", "increase screen size", "screen size up"], "bigger screen", "Screen a step larger"],
+		["screen_smaller", ["smaller screen", "screen smaller", "decrease screen size", "screen size down"], "smaller screen", "Screen a step smaller"],
+		["start_distance_n", ["screen distance #", "start distance #", "starting distance #"], "screen distance 6", "How far away the screen is, 1-10 meters"],
+		["screens_hide", ["hide screens", "hide screen", "hide all screens", "screens off", "hide my screens"], "hide screens", "Every screen out of sight; the stream keeps running"],
+		["screens_show", ["show screens", "show screen", "show all screens", "screens on", "show my screens", "bring back screens"], "show screens", "The screens back where they were"],
+		["cursor_size_n", ["cursor size #"], "cursor size 120", "Nightfall's cursor, 50-250%"],
+		["cursor_bigger", ["bigger cursor", "larger cursor", "cursor bigger", "cursor larger", "cursor size up"], "bigger cursor", "Cursor a step larger"],
+		["cursor_smaller", ["smaller cursor", "cursor smaller", "cursor size down"], "smaller cursor", "Cursor a step smaller"],
+		["cursor_pc_hide", ["hide pc cursor", "pc cursor off", "hide computer cursor", "hide windows cursor"], "hide PC cursor", "The PC's own cursor out of the stream"],
+		["cursor_pc_show", ["show pc cursor", "pc cursor on", "show computer cursor", "show windows cursor"], "show PC cursor", "The PC's own cursor back"],
+	]],
+	["Menu pages", [
+		["open_display", ["open display", "display tab", "open display tab", "show display tab"], "open display", "The menu at Display"],
+		["open_picture", ["open picture", "picture tab", "open picture tab", "show picture tab"], "open picture", "The menu at Picture"],
+		["open_stream", ["open stream", "stream tab", "open stream tab", "show stream tab"], "open stream", "The menu at Stream"],
+		["open_ai3d", ["open ai 3d", "ai 3d tab", "open 3d", "3d tab", "open ai 3d tab", "open 3d tab"], "open AI 3D", "The menu at AI 3D"],
+		["open_control", ["open control", "control tab", "controls tab", "open controls", "open control tab"], "open control", "The menu at Control"],
+		["open_buttons", ["open buttons", "buttons tab", "open buttons tab", "buttons page"], "open buttons", "The menu at Buttons"],
+		["open_screens", ["open screens", "screens tab", "open screens tab", "open monitors", "monitors tab"], "open screens", "The menu at Screens"],
+		["open_settings", ["advanced settings", "open settings", "open advanced settings", "settings", "show settings", "settings page"], "advanced settings", "The menu at Advanced Settings"],
+		["open_headset", ["headset page", "open headset page", "open headset", "temperatures", "show temperatures"], "headset page", "Temperatures and power"],
+		["open_connection", ["connection page", "open connection page", "open connection", "show connection"], "connection page", "Which PC, which link, and the signal"],
+		["find_node", ["find stronger node", "find a stronger node", "find better node", "find a better node", "search for stronger node", "stronger node"], "find stronger node", "Looks for a stronger Wi-Fi node (mesh Wi-Fi, during a stream)"],
+		["open_voice_list", ["voice commands", "what can i say", "show voice commands", "list commands", "show commands", "list voice commands"], "what can I say", "This list"],
+		["open_licenses", ["licenses", "show licenses", "open licenses", "license"], "licenses", "About > Licenses"],
+		["open_language", ["language", "languages", "open language", "show languages"], "language", "The list of languages"],
+		["language_set", [], "language Spanish", "Switch the menu's language (say its English name)"],
+	]],
+	["Screens", [
+		["layout_apply", ["apply layout", "apply screens", "apply monitors", "apply screen layout"], "apply layout", "Screens tab: Apply"],
+		["layout_save", ["save layout", "save screen layout", "save screens"], "save layout", "Screens tab: Save"],
+		["layout_next", ["next layout", "other layout", "next screen layout"], "next layout", "The next layout card"],
+		["layout_n", ["layout #", "screen layout #"], "layout 2", "A layout card by its place (1 is the first)"],
 	]],
 	["Picture", [
 		["curve_n", ["curve #", "curve to #", "set curve #"], "curve 50", "Curve 0-100%"],
@@ -34,6 +69,12 @@ const GROUPS := [
 		["ambient_live", ["ambient live", "glow live"], "ambient live", "Glow: Live"],
 		["glow_strength_n", ["glow strength #", "glow #", "glow brightness #"], "glow strength 70", "Glow strength 0-100%"],
 		["glow_size_n", ["glow size #"], "glow size 40", "Glow size 0-100%"],
+		["brightness_n", ["brightness #", "brightness plus #", "set brightness #"], "brightness 10", "Brightness, -20% to +20%"],
+		["brightness_minus", ["brightness minus #", "brightness negative #"], "brightness minus 10", "Brightness below normal"],
+		["contrast_n", ["contrast #", "set contrast #"], "contrast 120", "Contrast 50-150%"],
+		["gamma_n", ["gamma #", "set gamma #"], "gamma 90", "Gamma 50-150%"],
+		["sharpen_n", ["sharpen #", "sharpening #", "sharpness #"], "sharpen 20", "Sharpen 0-50%"],
+		["sharpen_off", ["sharpen off", "sharpening off", "sharpness off"], "sharpen off", "No sharpening"],
 		["sbs_on", ["side by side on", "sbs on", "side by side"], "side by side on", "Show SBS 3D video as 3D"],
 		["sbs_off", ["side by side off", "sbs off"], "side by side off", "Back to normal"],
 		["ai3d_on", ["3d on", "ai 3d on", "turn on 3d", "three d on", "ready on", "reedy on", "readie on", "really on"], "3D on", "AI 3D on"],
@@ -92,6 +133,38 @@ const GROUPS := [
 		["k_page_up", ["page up"], "page up", "Page Up"],
 		["k_page_down", ["page down"], "page down", "Page Down"],
 		["k_f", ["f#", "press f#"], "F1 ... F12", "Function keys (say \"F5\")"],
+		["k_up", ["arrow up", "up arrow", "press up"], "arrow up", "Up"],
+		["k_down", ["arrow down", "down arrow", "press down"], "arrow down", "Down"],
+		["k_left", ["arrow left", "left arrow", "press left"], "arrow left", "Left"],
+		["k_right", ["arrow right", "right arrow", "press right"], "arrow right", "Right"],
+		["k_home", ["home key", "press home"], "home key", "Home"],
+		["k_end", ["end key", "press end"], "end key", "End"],
+		["k_insert", ["insert key", "press insert"], "insert key", "Insert"],
+		["k_space", ["space", "press space", "space bar"], "space", "Space"],
+		["k_caps", ["caps lock"], "caps lock", "Caps Lock"],
+		["k_back_tab", ["back tab", "shift tab"], "back tab", "Shift+Tab"],
+		["k_security", ["control alt delete", "ctrl alt delete", "control alt del", "ctrl alt del"], "control alt delete", "Ctrl+Alt+Del"],
+	]],
+	["Windows", [
+		["k_snap_left", ["snap left", "snap window left"], "snap left", "Win+Left"],
+		["k_snap_right", ["snap right", "snap window right"], "snap right", "Win+Right"],
+		["k_maximize", ["maximize", "maximize window"], "maximize", "Win+Up"],
+		["k_minimize", ["minimize", "minimize window"], "minimize", "Win+Down"],
+		["k_full_screen", ["full screen", "fullscreen", "go full screen", "exit full screen", "leave full screen"], "full screen", "F11 (full screen in most apps; again to leave)"],
+		["k_monitor_left", ["move to left monitor", "window to left monitor", "left monitor"], "move to left monitor", "Win+Shift+Left"],
+		["k_monitor_right", ["move to right monitor", "window to right monitor", "right monitor"], "move to right monitor", "Win+Shift+Right"],
+		["k_task_view", ["task view"], "task view", "Win+Tab"],
+		["k_clipboard", ["clipboard history", "clipboard", "show clipboard"], "clipboard history", "Win+V"],
+		["k_emoji", ["emoji", "emoji panel", "emoji picker"], "emoji", "Win+."],
+	]],
+	["Media & PC sound", [
+		["media_play", ["play pause", "play", "pause", "resume playback"], "play / pause", "Play or pause what's playing on the PC"],
+		["media_next", ["next track", "next song", "skip track", "skip song"], "next track", "Next track"],
+		["media_prev", ["previous track", "previous song", "last track", "last song"], "previous track", "Previous track"],
+		["media_stop", ["stop playback", "stop media", "stop music", "stop video"], "stop playback", "Stop playing"],
+		["pc_vol_up", ["pc volume up", "computer volume up", "windows volume up"], "PC volume up", "The PC's own volume (not the stream's)"],
+		["pc_vol_down", ["pc volume down", "computer volume down", "windows volume down"], "PC volume down", "The PC's own volume (not the stream's)"],
+		["pc_mute", ["pc mute", "mute pc", "pc unmute", "unmute pc", "mute computer", "unmute computer"], "PC mute", "The PC's mute key: mutes or unmutes"],
 	]],
 ]
 
@@ -112,6 +185,32 @@ const KEYS := {
 	"k_start": [KEY_META], "k_screenshot": [KEY_META, KEY_SHIFT, KEY_S], "k_dictation": [KEY_META, KEY_H],
 	"k_escape": [KEY_ESCAPE], "k_enter": [KEY_ENTER], "k_tab": [KEY_TAB], "k_backspace": [KEY_BACKSPACE],
 	"k_delete": [KEY_DELETE], "k_page_up": [KEY_PAGEUP], "k_page_down": [KEY_PAGEDOWN],
+	"k_up": [KEY_UP], "k_down": [KEY_DOWN], "k_left": [KEY_LEFT], "k_right": [KEY_RIGHT],
+	"k_home": [KEY_HOME], "k_end": [KEY_END], "k_insert": [KEY_INSERT], "k_space": [KEY_SPACE],
+	"k_caps": [KEY_CAPSLOCK], "k_back_tab": [KEY_SHIFT, KEY_TAB], "k_security": [KEY_CTRL, KEY_ALT, KEY_DELETE],
+	"k_snap_left": [KEY_META, KEY_LEFT], "k_snap_right": [KEY_META, KEY_RIGHT],
+	"k_maximize": [KEY_META, KEY_UP], "k_minimize": [KEY_META, KEY_DOWN], "k_full_screen": [KEY_F11],
+	"k_monitor_left": [KEY_META, KEY_SHIFT, KEY_LEFT], "k_monitor_right": [KEY_META, KEY_SHIFT, KEY_RIGHT],
+	"k_task_view": [KEY_META, KEY_TAB], "k_clipboard": [KEY_META, KEY_V], "k_emoji": [KEY_META, KEY_PERIOD],
+}
+
+## Played through the PC's media keys (the keyboard's Media panel does the same).
+const MEDIA_KEYS := {
+	"media_play": "play-pause", "media_next": "next", "media_prev": "previous", "media_stop": "stop",
+	"pc_vol_up": "volume-up", "pc_vol_down": "volume-down", "pc_mute": "mute",
+}
+
+## "language Spanish": the menu's languages by their English names and their
+## own (as normalize() leaves them). Codes as Localization.LANGUAGES has them.
+const LANGUAGE_CODES := ["en", "fr", "de", "es", "pt_BR", "it", "nl", "af", "pl", "sv", "da", "nb", "fi", "cs", "tr", "ru", "uk", "ja", "ko", "zh_CN", "zh_TW"]
+const LANGUAGE_NAMES := {
+	"english": "en", "french": "fr", "francais": "fr", "français": "fr", "german": "de", "deutsch": "de",
+	"spanish": "es", "espanol": "es", "español": "es", "portuguese": "pt_BR", "brazilian portuguese": "pt_BR",
+	"portugues": "pt_BR", "português": "pt_BR", "italian": "it", "italiano": "it", "dutch": "nl", "nederlands": "nl",
+	"afrikaans": "af", "polish": "pl", "polski": "pl", "swedish": "sv", "svenska": "sv", "danish": "da", "dansk": "da",
+	"norwegian": "nb", "norsk": "nb", "finnish": "fi", "suomi": "fi", "czech": "cs", "cestina": "cs", "čeština": "cs",
+	"turkish": "tr", "turkce": "tr", "türkçe": "tr", "russian": "ru", "ukrainian": "uk", "japanese": "ja",
+	"korean": "ko", "chinese": "zh_CN", "simplified chinese": "zh_CN", "traditional chinese": "zh_TW",
 }
 
 const NUMBER_WORDS := {
@@ -125,8 +224,8 @@ const NUMBER_WORDS := {
 # Whisper's spellings of short commands, fixed up front.
 const FIXES := [
 	["headlock", "head lock"], ["head locked", "head lock"], ["re center", "recenter"],
-	# "Head lock" as the speech model has kept hearing it from one user
-	# (2026-11-16: typed into messages as "Edlock.", "Ad lock.", "headset lock").
+	# "Head lock" as the speech model has been heard to write it ("Edlock.",
+	# "Ad lock.", "headset lock").
 	["edlock", "head lock"], ["ed lock", "head lock"], ["ad lock", "head lock"], ["headset lock", "head lock"],
 	# And later the same day: "A Dlock.", "At lock."
 	["a dlock", "head lock"], ["dlock", "head lock"], ["a d lock", "head lock"], ["at lock", "head lock"],
@@ -134,6 +233,12 @@ const FIXES := [
 	["knightfall", "nightfall"], ["knight fall", "nightfall"], ["3 d", "3d"], ["a i", "ai"],
 	["side-by-side", "side by side"], ["s b s", "sbs"], ["pass through", "passthrough"],
 	["game pad", "gamepad"], ["glowed", "glow"], ["glo", "glow"], ["curb", "curve"], ["micro phone", "microphone"], ["back space", "backspace"],
+	# Heard or likely for the newer commands.
+	["cap slock", "caps lock"], ["capslock", "caps lock"], ["caps locks", "caps lock"], ["maximise", "maximize"],
+	["minimise", "minimize"], ["emojis", "emoji"], ["a moji", "emoji"], ["emoticon", "emoji"],
+	["great mode", "grid mode"], ["grit mode", "grid mode"], ["virtue all", "virtual"], ["licences", "licenses"],
+	["licence", "license"], ["start distant", "start distance"], ["spacebar", "space bar"], ["play slash pause", "play pause"],
+	["play/pause", "play pause"], ["p c", "pc"], ["lay out", "layout"],
 ]
 
 static var _phrases := {}  # phrase -> id, built on first use
@@ -148,6 +253,7 @@ static func normalize(s: String) -> String:
 	t = sign.sub(t, "$1minus $2", true)
 	sign.compile("(^|\\s)\\+\\s?(\\d)")
 	t = sign.sub(t, "$1plus $2", true)
+	t = t.replace("&", " and ")
 	for ch in [".", ",", "!", "?", ";", ":", "-", "\"", "'", "%"]:
 		t = t.replace(ch, " ")
 	t = " " + t.replace("percent", " ") + " "
@@ -163,6 +269,9 @@ static func normalize(s: String) -> String:
 	var unit := RegEx.new()
 	unit.compile("(\\d) ?(decibels|decibel|d ?b)\\b")
 	t = unit.sub(t, "$1 db", true)
+	# Distances: "6 meters" / "6 metres" / "6m" -> "6"
+	unit.compile("(\\d) ?(meters|metres|meter|metre|m)\\b")
+	t = unit.sub(t, "$1", true)
 	# Function keys: "F5" / "f 5" / "eff five" -> "f 5"
 	t = (" " + t + " ").replace(" eff ", " f ").replace(" 3 d ", " 3d ").strip_edges()
 	var re := RegEx.new()
@@ -263,12 +372,17 @@ static func match_command(text: String, require_prefix: bool) -> Dictionary:
 			exact = _lookup(turned)
 			if not exact.is_empty():
 				return exact
+	var language := _language(key)
+	if language >= 0:
+		return {"id": "language_set", "arg": language}
 	var fuzzy := _fuzzy_head_lock(key)
 	if fuzzy != "":
 		return {"id": fuzzy, "arg": -1}
 	# Near misses on short clips ("select awl", "show key board"). Checking
 	# a few dozen phrases takes well under a millisecond. Said after
 	# "Nightfall", a looser match is allowed, since you clearly meant a command.
+	# Without it, only a word heard wrong counts, not another word in its
+	# place (_misheard): "pasta" isn't "paste".
 	if key.split(" ", false).size() <= 4:
 		var squeezed := key.replace(" ", "")
 		var best_id := ""
@@ -281,12 +395,32 @@ static func match_command(text: String, require_prefix: bool) -> Dictionary:
 			if absi(target.length() - squeezed.length()) > allowed:
 				continue
 			var d := _edit_distance(squeezed, target)
-			if d <= allowed and d < best_d:
+			if d <= allowed and d < best_d and (prefixed or _misheard(key, p, d)):
 				best_d = d
 				best_id = _phrases[p]
 		if best_id != "":
 			return {"id": best_id, "arg": -1}
 	return {}
+
+# Is `key` the phrase `p` with a word heard wrong, `d` letters apart? A word
+# on its own has to be long: one letter makes "pasta" or "taste" of "paste".
+# In a longer phrase each word may be about a quarter off ("cloze tab"), so
+# that a different word ("next monitor", for "left monitor") is not taken for it.
+static func _misheard(key: String, p: String, d: int) -> bool:
+	if d == 0:
+		return true # only the spaces differ
+	var heard := key.split(" ", false)
+	var meant := p.split(" ", false)
+	if heard.size() == 1 and meant.size() == 1:
+		return p.length() >= 8
+	if heard.size() != meant.size():
+		return d == 1
+	for i in heard.size():
+		if _edit_distance(heard[i], meant[i]) > maxi(1, meant[i].length() / 4):
+			return false
+		if meant[i].length() < 4 and heard[i] != meant[i]:
+			return false # "up", "off", "tab": too short to guess at
+	return true
 
 # The popup text after a command runs ("Select all (Ctrl+A)").
 static func confirm_text(id: String) -> String:
@@ -309,7 +443,7 @@ static func _simplify(key: String) -> String:
 			t = " " + t.substr(verb.length() + 1)
 	t = t.strip_edges()
 	# "disable head lock" is "head lock off"; "enable passthrough", "passthrough on".
-	# ("Disabled headlock." was typed out once, 2026-11-16: heard with a d.)
+	# ("Disabled headlock." can come out with a d.)
 	for said in [["disable ", "off"], ["enable ", "on"], ["disabled ", "off"], ["enabled ", "on"]]:
 		if t.begins_with(said[0]) and not _phrases.has(t):
 			t = t.substr(said[0].length()).strip_edges() + " " + said[1]
@@ -336,6 +470,15 @@ static func _lookup(key: String) -> Dictionary:
 			if rest.is_valid_int():
 				return {"id": nb[1], "arg": clampi(int(rest), 0, 1000)} # each command clamps to its own range
 	return {}
+
+# "language spanish", "language to german": the index in LANGUAGE_CODES, or -1.
+static func _language(key: String) -> int:
+	for pre in ["language ", "menu language ", "switch language "]:
+		if key.begins_with(pre):
+			var name := key.substr(pre.length()).strip_edges().trim_prefix("to ")
+			if LANGUAGE_NAMES.has(name):
+				return LANGUAGE_CODES.find(LANGUAGE_NAMES[name])
+	return -1
 
 # Whisper often mishears "head lock" ("head to lock off", "head block off",
 # "good luck off", "Edelach off"). A short clip ending in on / off / level /

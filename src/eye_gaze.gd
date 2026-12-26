@@ -3,9 +3,7 @@ extends RefCounted
 
 # Steam Frame eye tracking (OpenXR XR_EXT_eye_gaze_interaction), used for
 # eye-tracked foveation. The log says only whether it is available: nothing
-# about where you look is written down or sent anywhere. (Builds 6e to 8m
-# also logged the gaze direction and the tracker's raw reading, while it was
-# being got to work; taken out for the first release.)
+# about where you look is written down or sent anywhere.
 
 const TRACKER := &"/user/eyes_ext"
 const POSE_NAMES: Array[StringName] = [&"default", &"default_pose"]

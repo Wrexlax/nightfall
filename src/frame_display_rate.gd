@@ -5,12 +5,10 @@ extends RefCounted
 ##
 ## SteamVR runs each app at the one rate its per-app setting names
 ## (preferredRefreshRate) and offers the app only that rate, so asking through
-## OpenXR can't change it: every log reads "Runtime rates=[144.0]". Moonlight
+## OpenXR can't change it: the runtime reports only that one rate. Moonlight
 ## XR for Frame found the same and sets the per-app setting through SteamVR's
 ## own tool (its launcher/src/mlxrhandoff.cpp, GPLv3); this does likewise.
-## The display follows within a second while the app runs (7a log, 15:08: the
-## rate was changed in SteamVR's settings and the frame period went from 6.94
-## to 11.11 ms with Nightfall still up).
+## The display follows within a second while the app runs.
 
 const VRCMD := "/opt/steamvr/bin/linuxarm64/vrcmd"
 ## The rates SteamVR's per-app setting takes on the Frame, as named in

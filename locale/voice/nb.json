@@ -195,6 +195,303 @@
 		],
 		"page down": [
 			"side ned"
+		],
+		"head lock tilt": [
+			"hodelås helning",
+			"hodelås skrå"
+		],
+		"head lock level": [
+			"hodelås rett",
+			"hodelås oppreist"
+		],
+		"reset positions": [
+			"tilbakestill posisjoner",
+			"standardposisjoner",
+			"tilbakestill skjermplassering"
+		],
+		"screen size #": [
+			"skjermstørrelse #",
+			"skjermbredde #"
+		],
+		"bigger screen": [
+			"større skjerm",
+			"skjerm større",
+			"forstørr skjermen"
+		],
+		"smaller screen": [
+			"mindre skjerm",
+			"skjerm mindre",
+			"forminsk skjermen"
+		],
+		"screen distance #": [
+			"skjermavstand #",
+			"avstand til skjermen #"
+		],
+		"hide screens": [
+			"skjul skjermer",
+			"skjul alle skjermer",
+			"gjem skjermer"
+		],
+		"show screens": [
+			"vis skjermer",
+			"vis alle skjermer"
+		],
+		"cursor size #": [
+			"markørstørrelse #",
+			"pekerstørrelse #"
+		],
+		"bigger cursor": [
+			"større markør",
+			"markør større",
+			"forstørr markøren"
+		],
+		"smaller cursor": [
+			"mindre markør",
+			"markør mindre",
+			"forminsk markøren"
+		],
+		"hide pc cursor": [
+			"skjul pc peker",
+			"skjul musepekeren",
+			"skjul pc markør"
+		],
+		"show pc cursor": [
+			"vis pc peker",
+			"vis musepekeren",
+			"vis pc markør"
+		],
+		"open display": [
+			"åpne skjerm",
+			"fanen skjerm"
+		],
+		"open picture": [
+			"åpne bilde",
+			"fanen bilde"
+		],
+		"open stream": [
+			"åpne strøm",
+			"fanen strøm"
+		],
+		"open ai 3d": [
+			"åpne ki 3d",
+			"åpne 3d",
+			"åpne ai 3d"
+		],
+		"open control": [
+			"åpne kontroll",
+			"fanen kontroll"
+		],
+		"open buttons": [
+			"åpne knapper",
+			"fanen knapper"
+		],
+		"open screens": [
+			"åpne skjermer",
+			"fanen skjermer"
+		],
+		"advanced settings": [
+			"avanserte innstillinger",
+			"åpne innstillinger",
+			"innstillinger"
+		],
+		"headset page": [
+			"headset side",
+			"åpne headset",
+			"vis temperaturer"
+		],
+		"connection page": [
+			"tilkoblingsside",
+			"åpne tilkobling",
+			"vis tilkobling"
+		],
+		"find stronger node": [
+			"finn sterkere node",
+			"søk sterkere node",
+			"finn bedre node"
+		],
+		"voice commands": [
+			"talekommandoer",
+			"hva kan jeg si",
+			"vis talekommandoer"
+		],
+		"licenses": [
+			"lisenser",
+			"vis lisenser"
+		],
+		"language": [
+			"språk",
+			"åpne språk",
+			"vis språk"
+		],
+		"apply layout": [
+			"bruk oppsett",
+			"bruk layout"
+		],
+		"save layout": [
+			"lagre oppsett",
+			"lagre layout"
+		],
+		"next layout": [
+			"neste oppsett",
+			"neste layout",
+			"annet oppsett"
+		],
+		"layout #": [
+			"oppsett #",
+			"layout #"
+		],
+		"brightness #": [
+			"lysstyrke #"
+		],
+		"contrast #": [
+			"kontrast #"
+		],
+		"gamma #": [
+			"gamma #"
+		],
+		"sharpen #": [
+			"skarphet #"
+		],
+		"sharpen off": [
+			"skarphet av"
+		],
+		"custom buttons on": [
+			"egne knapper på",
+			"mine knapper på"
+		],
+		"custom buttons off": [
+			"egne knapper av",
+			"mine knapper av"
+		],
+		"volume # db": [
+			"volum # desibel",
+			"volum # db"
+		],
+		"volume normal": [
+			"normalt volum",
+			"volum normalt",
+			"tilbakestill volum"
+		],
+		"windows dictation": [
+			"windows diktering",
+			"diktering",
+			"dikter"
+		],
+		"arrow up": [
+			"pil opp",
+			"opp pil"
+		],
+		"arrow down": [
+			"pil ned",
+			"ned pil"
+		],
+		"arrow left": [
+			"pil venstre",
+			"venstre pil"
+		],
+		"arrow right": [
+			"pil høyre",
+			"høyre pil"
+		],
+		"home key": [
+			"home tast"
+		],
+		"end key": [
+			"end tast"
+		],
+		"insert key": [
+			"insert tast"
+		],
+		"space": [
+			"mellomrom",
+			"mellomromstast"
+		],
+		"caps lock": [
+			"caps lock"
+		],
+		"back tab": [
+			"shift tab",
+			"tilbake tab"
+		],
+		"control alt delete": [
+			"control alt delete",
+			"ctrl alt delete"
+		],
+		"snap left": [
+			"fest vindu til venstre",
+			"vindu til venstre"
+		],
+		"snap right": [
+			"fest vindu til høyre",
+			"vindu til høyre"
+		],
+		"maximize": [
+			"maksimer",
+			"maksimer vindu"
+		],
+		"minimize": [
+			"minimer",
+			"minimer vindu"
+		],
+		"full screen": [
+			"fullskjerm",
+			"full skjerm",
+			"avslutt fullskjerm"
+		],
+		"move to left monitor": [
+			"til venstre skjerm",
+			"vindu til venstre skjerm",
+			"venstre skjerm"
+		],
+		"move to right monitor": [
+			"til høyre skjerm",
+			"vindu til høyre skjerm",
+			"høyre skjerm"
+		],
+		"task view": [
+			"oppgavevisning"
+		],
+		"clipboard history": [
+			"utklippstavle",
+			"utklippslogg",
+			"vis utklippstavle"
+		],
+		"emoji": [
+			"emoji",
+			"emojier"
+		],
+		"play pause": [
+			"spill av pause",
+			"spill av",
+			"pause"
+		],
+		"next track": [
+			"neste spor",
+			"neste sang",
+			"hopp over sang"
+		],
+		"previous track": [
+			"forrige spor",
+			"forrige sang"
+		],
+		"stop playback": [
+			"stopp avspilling",
+			"stopp musikken",
+			"stopp videoen"
+		],
+		"pc volume up": [
+			"skru opp pc",
+			"pc volum opp",
+			"datamaskin høyere"
+		],
+		"pc volume down": [
+			"skru ned pc",
+			"pc volum ned",
+			"datamaskin lavere"
+		],
+		"pc mute": [
+			"demp pc",
+			"demp datamaskinen"
 		]
 	},
 	"typing": {
@@ -232,5 +529,12 @@
 		"note": "Hold inne stemmeknappen og si en kommando alene.",
 		"note_prefix": "Start hver kommando med «Nightfall».",
 		"note_off": "Stemmekommandoer er av: alt du sier, blir skrevet."
-	}
+	},
+	"units": [
+		"prosent",
+		"meter",
+		"m"
+	],
+	"numbers": {"null": 0, "to": 2, "tre": 3, "fire": 4, "fem": 5, "seks": 6, "syv": 7, "åtte": 8, "ni": 9, "ti": 10, "elleve": 11, "tolv": 12, "tretten": 13, "fjorten": 14, "femten": 15, "seksten": 16, "sytten": 17, "atten": 18, "nitten": 19, "tjue": 20, "tjueen": 21, "tjueto": 22, "tjuetre": 23, "tjuefire": 24, "tjuefem": 25, "tjueseks": 26, "tjuesyv": 27, "tjueåtte": 28, "tjueni": 29, "tretti": 30, "trettien": 31, "trettito": 32, "trettitre": 33, "trettifire": 34, "trettifem": 35, "trettiseks": 36, "trettisyv": 37, "trettiåtte": 38, "trettini": 39, "førti": 40, "førtien": 41, "førtito": 42, "førtitre": 43, "førtifire": 44, "førtifem": 45, "førtiseks": 46, "førtisyv": 47, "førtiåtte": 48, "førtini": 49, "femti": 50, "femtien": 51, "femtito": 52, "femtitre": 53, "femtifire": 54, "femtifem": 55, "femtiseks": 56, "femtisyv": 57, "femtiåtte": 58, "femtini": 59, "seksti": 60, "sekstien": 61, "sekstito": 62, "sekstitre": 63, "sekstifire": 64, "sekstifem": 65, "sekstiseks": 66, "sekstisyv": 67, "sekstiåtte": 68, "sekstini": 69, "sytti": 70, "syttien": 71, "syttito": 72, "syttitre": 73, "syttifire": 74, "syttifem": 75, "syttiseks": 76, "syttisyv": 77, "syttiåtte": 78, "syttini": 79, "åtti": 80, "åttien": 81, "åttito": 82, "åttitre": 83, "åttifire": 84, "åttifem": 85, "åttiseks": 86, "åttisyv": 87, "åttiåtte": 88, "åttini": 89, "nitti": 90, "nittien": 91, "nittito": 92, "nittitre": 93, "nittifire": 94, "nittifem": 95, "nittiseks": 96, "nittisyv": 97, "nittiåtte": 98, "nittini": 99, "en hundre": 100, "en hundre og ti": 110, "en hundre og tjue": 120, "en hundre og tjuefem": 125, "en hundre og tretti": 130, "en hundre og førti": 140, "en hundre og femti": 150, "en hundre og seksti": 160, "en hundre og sytti": 170, "en hundre og syttifem": 175, "en hundre og åtti": 180, "en hundre og nitti": 190, "to hundre": 200, "to hundre og ti": 210, "to hundre og tjue": 220, "to hundre og tjuefem": 225, "to hundre og tretti": 230, "to hundre og førti": 240, "to hundre og femti": 250, "to hundre og seksti": 260, "to hundre og sytti": 270, "to hundre og syttifem": 275, "to hundre og åtti": 280, "to hundre og nitti": 290, "tre hundre": 300, "tre hundre og ti": 310, "tre hundre og tjue": 320, "tre hundre og tjuefem": 325, "tre hundre og tretti": 330, "tre hundre og førti": 340, "tre hundre og femti": 350, "tre hundre og seksti": 360, "tre hundre og sytti": 370, "tre hundre og syttifem": 375, "tre hundre og åtti": 380, "tre hundre og nitti": 390, "fire hundre": 400, "ett": 1},
+	"languages": {"engelsk": "english", "tysk": "german", "nederlandsk": "dutch", "afrikaans": "afrikaans", "svensk": "swedish", "dansk": "danish", "norsk": "norwegian", "norsk bokmål": "norwegian", "finsk": "finnish", "fransk": "french", "spansk": "spanish", "italiensk": "italian", "portugisisk": "portuguese", "polsk": "polish", "tsjekkisk": "czech", "russisk": "russian", "ukrainsk": "ukrainian", "tyrkisk": "turkish", "japansk": "japanese", "koreansk": "korean", "forenklet kinesisk": "simplified chinese", "kinesisk": "simplified chinese", "tradisjonell kinesisk": "traditional chinese"}
 }

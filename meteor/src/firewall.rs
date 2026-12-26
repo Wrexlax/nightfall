@@ -243,8 +243,8 @@ mod tests {
     fn reads_the_windows_check() {
         assert_eq!(parse_windows_check("open"), Status::Open);
         assert_eq!(
-            parse_windows_check("blocked: no rule allows Nightfall Meteor on Public networks"),
-            Status::Windows { reason: "no rule allows Nightfall Meteor on Public networks".into() }
+            parse_windows_check("blocked: no rule allows Nightfall Frame Meteor on Public networks"),
+            Status::Windows { reason: "no rule allows Nightfall Frame Meteor on Public networks".into() }
         );
     }
 

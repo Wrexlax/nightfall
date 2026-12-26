@@ -13,14 +13,14 @@ const GODOT_COMPONENTS := "<godot-components>"
 ## name, a note shown above the text, and the text's file.
 const ENTRIES := [
 	["Nightfall", "Nightfall is free software under the GNU General Public License, version 3. Source code: https://github.com/tB0nE/nightfall", "GPL-3.0.txt"],
-	["Nightfall for Steam Frame", "The Steam Frame build is an unofficial port of Nightfall, not made by Nightfall's author. It is free software under the same licence, the GNU General Public License, version 3; its source code is published with each release, at https://github.com/Wrexlax/nightfall. Its engine is Godot 4.7 with David Snopek's fix for foveated rendering on the Steam Frame (Godot pull request 124811) and a patch of this port's own.", "GPL-3.0.txt"],
+	["Nightfall (Unofficial Steam Frame Port)", "This Steam Frame build is an unofficial port of tB0nE's Nightfall, made separately from tB0nE's own work. It is free software under the same license, the GNU General Public License, version 3; its source code is published with each release, at https://github.com/Wrexlax/nightfall. Its engine is Godot 4.7 with David Snopek's fix for foveated rendering on the Steam Frame (Godot pull request 124811) and patches of this port's own, listed in its source (steam-frame/engine). Its launcher starts the app outside Steam's launch tree, the way tB0nE's own Steam Frame launcher does (tools/steam_frame/launch-from-steam.sh in tB0nE's Nightfall). The headset's depth models are all tB0nE's EdgePad models (MIT license): three of tB0nE's exports from the release edgepad-models-2026-10-08, and the same models in ncnn's format, converted from that release's files or taken from tB0nE's Nightfall Meteor 0.9.0.", "GPL-3.0.txt"],
 	["Moonlight XR for Frame", "The Steam Frame build's hardware video decoder (V4L2) is Moonlight XR for Frame's, as is the script its installer uses to add the Steam library entry; its launcher script and its LiteRT build recipe started from that project's. GNU General Public License, version 3. Source code: https://github.com/simplysanatori/moonlight-xr-steam-frame", "GPL-3.0.txt"],
-	["Moonlight XR", "The Steam Frame build's two LiteRT depth models are Moonlight XR's conversions of ZipDepth, by Sean Gilleece, unchanged. GNU General Public License, version 3. Source code: https://github.com/Gilleece/moonlight-android-xr", "GPL-3.0.txt"],
-	["whisper.cpp", "Voice typing in the Steam Frame build: whisper.cpp 1.9.5 with ggml, built from the copy in this port's source. The speech models are OpenAI's Whisper models in whisper.cpp's format (MIT licence too); the installer downloads them, they are not in the package.", "whisper.cpp.txt"],
+	["whisper.cpp", "Voice typing in the Steam Frame build: whisper.cpp 1.9.5 with ggml, built from the copy in this port's source. The speech models are OpenAI's Whisper models in whisper.cpp's format (MIT license too); the installer downloads them, they are not in the package.", "whisper.cpp.txt"],
 	["ALVR (optional DEV experiment)", "Pinned ALVR 20.14.1 client core. Included only when the experimental PCVR bridge is enabled. https://github.com/alvr-org/ALVR", "alvr.txt"],
-	["Browser ad blocking", "Brave adblock-rust 0.13.3 (MPL-2.0), JNI and pinned Rust dependencies. Unmodified upstream sources and licence notices follow.", "browser-adblock-dependencies.txt"],
+	["Browser ad blocking", "Brave adblock-rust 0.13.3 (MPL-2.0), JNI and pinned Rust dependencies. Unmodified upstream sources and license notices follow.", "browser-adblock-dependencies.txt"],
 	["EasyList / EasyPrivacy", "Optional filter subscriptions by The EasyList authors (https://easylist.to/). Lists are downloaded directly, not bundled. Source and licensing: https://easylist.to/pages/licence.html and https://github.com/easylist/easylist. GPL version 3 or later option; no Acceptable Ads subscription.", "GPL-3.0.txt"],
-	["ZipDepth", "The EdgePad depth models are Nightfall's fine-tune of ZipDepth (https://github.com/fabiotosi92/ZipDepth). The Steam Frame build also runs ZipDepth's own models on the headset.", "zipdepth.txt"],
+	["Breeze cursors (KDE)", "The VR cursor's shapes are KDE's Breeze cursors, changed for Nightfall. Copyright (C) 2014 Uri Herrera and others, cursors by Ken Vermette. GNU Lesser General Public License, version 3 or later.", "breeze-cursors.txt"],
+	["ZipDepth", "The EdgePad depth models are tB0nE's versions of ZipDepth (https://github.com/fabiotosi92/ZipDepth). The wide ones (512 and 672) are retrained; 256 and 384 keep ZipDepth's original training.", "zipdepth.txt"],
 	["Godot Engine", "", GODOT],
 	["Godot components", "Third-party components built into the Godot Engine.", GODOT_COMPONENTS],
 	["godot-cpp", "godot-cpp 4.4.", "godot-cpp.txt"],
@@ -54,12 +54,18 @@ const ENTRIES := [
 	["fft2d", "Bundled with LiteRT.", "fft2d.txt"],
 	["OpenCL headers", "Compiled into LiteRT's GPU delegate. Copyright (c) 2008-2020 The Khronos Group Inc. Apache License 2.0.", "Apache-2.0.txt"],
 	["ncnn", "Runs depth models on Vulkan in the Linux build.", "ncnn.txt"],
+	["OpenVR SDK", "Valve's OpenVR SDK 2.15.6 (https://github.com/ValveSoftware/openvr). The Steam Frame build's small helper that puts Nightfall's icon in SteamVR's dashboard bar uses it, with its libopenvr_api.", "openvr.txt"],
 	["glslang", "Bundled with ncnn in the Steam Frame build: compiles its Vulkan shaders.", "glslang.txt"],
 	["Noto Sans CJK", "The Chinese, Japanese and Korean menu fonts (subsets).", "noto-cjk.txt"],
+	["The stars (ESA Hipparcos): non-commercial", "The stars in the Artemis backgrounds, drawn from the Hipparcos and Tycho-2 catalogues. Credit: ESA. Creative Commons Attribution-NonCommercial 3.0 IGO, so the Artemis pictures are for non-commercial use only. Nightfall's code is not affected.", "stars.txt"],
+	["The Milky Way panorama (ESO)", "The Milky Way's glow in the Artemis backgrounds. Credit: ESO/S. Brunier. Creative Commons Attribution 4.0.", "eso-milky-way.txt"],
+	["The Earth (NASA/NOAA)", "The Earth in the Artemis backgrounds. Credit: NASA/NOAA/GOES Project.", "nasa-earth.txt"],
+	["The Moon's land (NASA, JAXA, LROC, Chang'e-4)", "The land in the Artemis backgrounds (the crater Schlüter), from SLDEM2015, LROC NAC terrain models and images, a crater mapped by the Chang'e-4 rover (Li, Fa and Jia, CC BY 4.0, changed), NASA's Astromaterials 3D scans, Apollo photographs and the Kaguya Multiband Imager's soil brightness (Lemelin et al. 2019, USGS). Credit: NASA's LOLA Team, JAXA's SELENE/Kaguya Team, JAXA/SELENE, NASA/GSFC/Intuitive Machines, NASA.", "moon-terrain.txt"],
+	["Apollo surface photographs (NASA, LPI)", "The nearest ground's pattern in the Artemis backgrounds. Photographs: NASA. Scans from the Lunar and Planetary Institute's Apollo Surface Panoramas. Creative Commons Attribution 4.0.", "moon-terrain.txt"],
 ]
 
 ## Components the Steam Frame build doesn't contain, so its page leaves them
-## out. Checked against the 8r package on 2026-11-18: the stream library has
+## out. Checked against the package's contents: the stream library has
 ## no ALVR and no PyroWave decoder (Quest-only, with Granite and volk), the
 ## Frame has no browser (its ad blocker, the filter lists), LiteRT is built
 ## without its GPU delegate (the OpenCL headers), and OpenXR comes from
@@ -98,7 +104,7 @@ static func lines(index: int, frame: bool = false) -> PackedStringArray:
 	else:
 		text = FileAccess.get_file_as_string(DIR + source)
 		if text.is_empty():
-			text = "The licence text (%s) is missing from this build." % source
+			text = "The license text (%s) is missing from this build." % source
 	result.append_array(text.strip_edges(false, true).replace("\r\n", "\n").split("\n"))
 	return result
 

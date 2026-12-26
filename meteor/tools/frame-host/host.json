@@ -1,0 +1,7 @@
+{
+  "path": "host/sunshine.exe",
+  "sha256": "c71a9eb67c9299bcf6cd16383f5c92eb75df62b0e71926537a8871006964c8d9",
+  "bytes": 79185912,
+  "upstream_sha256": "bd23f9c0b8267b06586886e0924bf7a51fa024e344b36c13f37175700d70746a",
+  "patch": "vibepollo_hide_cursor.patch"
+}

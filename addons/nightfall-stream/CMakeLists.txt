@@ -310,8 +310,7 @@ if(TARGET_PLATFORM STREQUAL "steamos" OR TARGET_PLATFORM STREQUAL "linux")
     endif()
     if(TARGET_PLATFORM STREQUAL "steamos")
         # FFmpeg's static arm64 assembly refers to its own tables in a way that
-        # only links into a shared library when symbols bind inside it. (Build
-        # 4i was linked like this too; the flag was only on the command line.)
+        # only links into a shared library when symbols bind inside it.
         # --as-needed: libatomic is listed below but arm64 doesn't use it, and
         # the library should load with nothing beyond glibc and libstdc++.
         target_link_options(${LIBNAME} PRIVATE "-Wl,-Bsymbolic" "-Wl,--as-needed")

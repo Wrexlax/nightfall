@@ -132,11 +132,11 @@
 "label"
 ],
 [
-"Start Distance",
+"Screen Distance",
 "label"
 ],
 [
-"Stream Link",
+"Stream Connection",
 "label"
 ],
 [
@@ -152,7 +152,11 @@
 "tooltip"
 ],
 [
-"Bring the screen, menu and keyboard in front of where you're looking now. Also a button action (Buttons tab), or say 'recenter' with voice typing.",
+"Add screen lighting using a fixed, slowly sampled, or live sampled color.\nStatic color: Advanced Settings > Colors > Glow Hue, Glow Shade",
+"tooltip"
+],
+[
+"Bring the screen, menu and keyboard in front of where you're looking now.",
 "tooltip"
 ],
 [
@@ -184,35 +188,35 @@
 "tooltip"
 ],
 [
-"Drag across to darken your surroundings in passthrough so the screen stands out. 100% is black.",
+"Blends your background over passthrough.\nAt 100%, passthrough is fully hidden.",
 "tooltip"
 ],
 [
-"Drag across to make the screen smaller or larger. Dragging a corner of the screen does the same; this also brings back a screen that has grown out of reach.",
+"Makes the screen smaller or larger. Dragging a corner of the screen does the same;\nthis also brings back a screen that has grown out of reach.",
 "tooltip"
 ],
 [
-"Drag across to set how bright the ambient glow is. Default 50%.",
+"How bright the ambient glow is.",
 "tooltip"
 ],
 [
-"Drag across to set how far away the screen starts when Nightfall opens (At Launch: In Front). The screen moves there when you let go, so you can see it. Default 6 m.",
+"How far away the screen starts when Nightfall opens (At Launch: In Front).\nThe screen moves there when you let go, so you can see it.",
 "tooltip"
 ],
 [
-"Drag across to set how far the ambient glow reaches. Default 35%.",
+"How far the ambient glow reaches.",
 "tooltip"
 ],
 [
-"Drag across to set how much the screen curves. Far left is flat.",
+"How much the screen curves. 0% is flat.",
 "tooltip"
 ],
 [
-"Drag across to set the stream's volume. All the way left mutes it; boosts above Normal softly limit loud peaks.",
+"The stream's volume. All the way left mutes it;\nboosts above Normal softly limit loud peaks.",
 "tooltip"
 ],
 [
-"Experimental. What you aren't looking at is drawn less finely. It follows your eyes.\nOnly affects a curved or 3D Scene screen. A flat Layer screen is unchanged, and Off is faster.",
+"Experimental. What you aren't looking at is drawn less finely. It follows your eyes.\nOnly helps a 3D Scene screen: since SteamVR 2.19, SteamVR draws curved screens itself.",
 "tooltip"
 ],
 [
@@ -224,11 +228,11 @@
 "tooltip"
 ],
 [
-"How a curved (or 3D Scene) screen is smoothed where it is shown smaller than the video.\nFast: lighter on the headset. Full: the original, a touch finer on small text.",
+"How a 3D Scene screen is smoothed where it is shown smaller than the video. Fast: lighter.\nOnly for a 3D Scene screen: since SteamVR 2.19, SteamVR draws curved screens itself.",
 "tooltip"
 ],
 [
-"How a flat screen is drawn. Layer: handed to SteamVR to draw. 3D Scene: drawn by Nightfall like the curved screen, so controllers show in front of it.",
+"How the screen is drawn. Layer: by SteamVR (curved too, since SteamVR 2.19). 3D Scene: by Nightfall, flat or curved, so controllers show in front of it.",
 "tooltip"
 ],
 [
@@ -272,7 +276,7 @@
 "tooltip"
 ],
 [
-"Send the headset microphone to the PC through Nightfall Meteor, for voice chat and calls. Needs VB-CABLE installed on the PC.",
+"Send the headset microphone to the PC through Nightfall Frame Meteor. Needs VB-CABLE installed on the PC.",
 "tooltip"
 ],
 [
@@ -288,15 +292,15 @@
 "tooltip"
 ],
 [
-"Show your real Steam Frame controllers in Nightfall, using SteamVR's own models.",
+"Shows Steam Frame controller models.",
 "tooltip"
 ],
 [
-"Standard: as labelled. Swapped: A/B and X/Y trade places. Custom: your own layout (Buttons tab > Custom Gamepad).",
+"Standard: as labelled. Swapped: A/B and X/Y trade places.\nCustom: your own layout (Buttons tab > Custom Gamepad).",
 "tooltip"
 ],
 [
-"The amount of stabilization applied to the pointer. Adaptive steadies more the slower you move.",
+"The amount of stabilization applied to the pointer.\nAdaptive steadies more the slower you move.",
 "tooltip"
 ],
 [
@@ -320,7 +324,7 @@
 "tooltip"
 ],
 [
-"While your words are being worked out, the headset's depth model slows right down so the\ntext comes sooner. The 3D depth trails for those seconds. Only with Headset: Detail or Light.",
+"While your words are being worked out, the headset's depth model slows down\nso dictation can process quicker. Only with on-headset 3D models.",
 "tooltip"
 ],
 [
@@ -364,8 +368,16 @@
 "label*"
 ],
 [
-"Licences",
+"Licenses",
 "label*"
+],
+[
+"Source Code",
+"label*"
+],
+[
+"Free software (GPLv3). Source code: github.com/Wrexlax/nightfall",
+"tooltip"
 ],
 [
 "Microphone",
@@ -396,7 +408,7 @@
 "tooltip+"
 ],
 [
-"For depth made on the headset: run the AI model on the headset's CPU, or on its graphics chip (GPU, via Vulkan). Not used when Nightfall Meteor makes the depth on your PC.",
+"For depth made on the headset: run the AI model on the headset's CPU, or on its graphics chip (GPU, via Vulkan). Not used when Meteor makes the depth on your PC.",
 "tooltip+"
 ],
 [
@@ -408,15 +420,15 @@
 "tooltip+"
 ],
 [
-"How strong the 3D is. Default 75%.\nHigher pushes near and far further apart, but edges stretch more.",
+"How strong the 3D is.\nHigher pushes near and far further apart, but edges stretch more.",
 "tooltip+"
 ],
 [
-"Sets which part of the picture sits on the screen's surface. Default 50%.\nLower: more comes out toward you. Higher: more sinks in behind the screen.",
+"Sets where the picture sits.\nLower comes forward, higher sinks back.",
 "tooltip+"
 ],
 [
-"How many virtual monitors to add. Windows decides where a new one sits on its desktop:\narrange it once in Windows' Display settings and it is remembered.",
+"How many virtual monitors to add. Windows decides where a new one sits on its desktop.\nArrange it once in Windows display settings, and it's remembered.",
 "tooltip+"
 ],
 [
@@ -424,7 +436,7 @@
 "tooltip+"
 ],
 [
-"Where the 3D depth is made: on your PC by Nightfall Meteor, or on the headset by one of three models.",
+"Where the 3D depth is made: on your PC by Nightfall Frame Meteor, or on the headset by one of three models.",
 "tooltip+"
 ],
 [
@@ -440,7 +452,7 @@
 "tooltip+"
 ],
 [
-"Stream Link needs Nightfall Meteor on your PC, and this stream isn't going through Meteor.\nStart Meteor on the PC, then reconnect. Until then the stream is over Wi-Fi alone.",
+"Stream Connection needs Meteor on your PC, and this stream isn't going through Meteor.\nStart Meteor on the PC, then reconnect. Until then the stream is over Wi-Fi alone.",
 "tooltip+"
 ],
 [
@@ -456,11 +468,11 @@
 "tooltip+"
 ],
 [
-"Depth made on your PC by Nightfall Meteor and sent with the picture: the sharpest, and the\nlightest on the headset. Press to change to a model that runs on the headset itself.",
+"Depth made on your PC by Meteor and sent with the picture: the sharpest, and the\nlightest on the headset. Press to change to a model that runs on the headset itself.",
 "tooltip+"
 ],
 [
-"Where the depth comes from. This build makes none on the headset,\nso it needs Nightfall Meteor on your PC.",
+"Where the depth comes from. This build makes none on the headset,\nso it needs Nightfall Frame Meteor on your PC.",
 "tooltip+"
 ],
 [
@@ -496,7 +508,7 @@
 "notice"
 ],
 [
-"Stream Link: %s (chosen on the PC)",
+"Stream Connection: %s (chosen on the PC)",
 "notice"
 ],
 [
@@ -513,6 +525,10 @@
 ],
 [
 "Connection lost, reconnecting...",
+"notice"
+],
+[
+"Wi-Fi didn't come back. Connect to it in the headset's Wi-Fi settings.",
 "notice"
 ],
 [
@@ -540,7 +556,7 @@
 "notice"
 ],
 [
-"The %s speech model isn't installed. Run install.sh again to download it.",
+"The %s speech model isn't installed. To download it, run speech-models.sh in Games > NightfallFrame.",
 "notice"
 ],
 [
@@ -576,7 +592,7 @@
 "notice"
 ],
 [
-"Nightfall Meteor didn't answer: no AI 3D this session. Check it's running on the PC, then reconnect.",
+"Nightfall Frame Meteor didn't answer: no AI 3D this session. Check it's running on the PC, then reconnect.",
 "notice"
 ],
 [
@@ -640,11 +656,11 @@
 "notice"
 ],
 [
-"Stream Link needs Nightfall Meteor on your PC. This stream isn't going through Meteor.",
+"Stream Connection needs Nightfall Frame Meteor on your PC. This stream isn't going through Meteor.",
 "notice"
 ],
 [
-"Stream Link needs a newer Nightfall Meteor on your PC (0.9.0-sf3 or later).",
+"Stream Connection needs a newer Nightfall Frame Meteor on your PC (0.9.0-sf3 or later).",
 "notice"
 ],
 [
@@ -656,11 +672,11 @@
 "label"
 ],
 [
-"On: a command said on its own while voice typing is carried out.\nOff: nothing you say is run as a command; everything is typed.",
+"On: while voice typing, saying only a command (like 'open menu') runs it instead of typing it.\nOff: nothing you say is run as a command; everything is typed.",
 "tooltip+"
 ],
 [
-"Off: nothing you say is run as a command; everything is typed.\nOn: a command said on its own while voice typing is carried out.",
+"Off: nothing you say is run as a command; everything is typed.\nOn: while voice typing, saying only a command (like 'open menu') runs it instead of typing it.",
 "tooltip+"
 ],
 [
@@ -672,7 +688,7 @@
 "notice"
 ],
 [
-"For sharper 3D that is lighter on the headset, install Nightfall Meteor on your PC.\nUntil then the headset's own model is in use. Click this note to hide it for good.",
+"For sharper 3D that is lighter on the headset, install Nightfall Frame Meteor on your PC.\nUntil then the headset's own model is in use. Click this note to hide it for good.",
 "page note"
 ],
 [
@@ -708,7 +724,7 @@
 "tooltip"
 ],
 [
-"Voice typing hears English only until a multilingual speech model is installed (run install.sh again).",
+"Voice typing hears English only until a multilingual speech model is installed (speech-models.sh in Games > NightfallFrame).",
 "notice"
 ],
 [
@@ -724,7 +740,7 @@
 "page note"
 ],
 [
-"Nightfall Meteor on your PC is asking: choose Yes in its window.\nNo window? Right-click the Meteor icon by the clock and choose Approve pairing.",
+"Nightfall Frame Meteor on your PC is asking: choose Yes in its window.\nNo window? Right-click the Meteor icon by the clock and choose Approve pairing.",
 "page note"
 ],
 [
@@ -732,11 +748,259 @@
 "page note"
 ],
 [
-"Logging starts the next time Nightfall starts. Restart Nightfall to log this session's problem.",
+"Logging starts the next time Nightfall starts. Please restart Nightfall to begin logging.",
 "notice"
 ],
 [
 "Logging stops the next time Nightfall starts.",
 "notice"
+],
+[
+"Legacy",
+"title"
+],
+[
+"Legacy Options",
+"label"
+],
+[
+"Disabled: Legacy settings stay at their defaults.\nShown Below: they appear below. Only needed in a few setups, like SteamVR before 2.19.",
+"tooltip"
+],
+[
+"Sky Seam",
+"label"
+],
+[
+"Trial: the gap where the Artemis sky meets behind you. Narrow: far under a pixel wide.\nIf the view goes blank, restart Nightfall: this choice isn't saved and starts as Standard.",
+"tooltip"
+],
+[
+"Artemis Version",
+"label"
+],
+[
+"Test: which version of the Artemis pictures is shown (SteamVR 2.19 or newer).\nNot saved: Nightfall starts on Base.",
+"tooltip"
+],
+[
+"Controller Finish",
+"label"
+],
+[
+"Matte",
+"value"
+],
+[
+"Glossy",
+"value"
+],
+[
+"Glossy, matte, and soft finishes.",
+"tooltip"
+],
+[
+"The background behind the screen.",
+"tooltip"
+],
+[
+"Shows the depth map used by AI 3D.",
+"tooltip"
+],
+[
+"Circle or Pointer: Nightfall draws its own cursor.\nPC Cursor: the PC's own cursor on the desktop screen.",
+"tooltip"
+],
+[
+"On: the PC's own cursor is left out of the stream.\nIf the PC's cursor and this button disagree, hold this button for a second.",
+"tooltip"
+],
+[
+"Hidden: no pointer ray in game controller mode.\nIt returns when you leave the mode.",
+"tooltip"
+],
+[
+"The menu's heat icon, which opens the Headset page (temperatures, power).\nIt is amber while the headset slows down to cool off, red near a chip's limit.",
+"tooltip"
+],
+[
+"A battery icon beside the heat icon, which opens the Headset page.\nNumber: the charge as a number inside it.",
+"tooltip"
+],
+[
+"Enabled: the safeguards are on.\nShown Below: their section appears below. Turning one off can drop frames and add heat.",
+"tooltip"
+],
+[
+"Background sharpness on SteamVR before 2.19, which drew backgrounds into the 3D scene.\nSince SteamVR 2.19, backgrounds are handed to SteamVR as layers and this has no effect.",
+"tooltip"
+],
+[
+"The size of Nightfall's own cursor (Circle or Pointer).",
+"tooltip"
+],
+[
+"Select the color of your Steam Frame controller models.",
+"tooltip"
+],
+[
+"Select the color of Nightfall's cursor.",
+"tooltip"
+],
+[
+"Select the color of the controller beam.",
+"tooltip"
+],
+[
+"Soft",
+"value"
+],
+[
+"Screen Res",
+"label"
+],
+[
+"Match screen sharpness to the headset to save GPU time.",
+"tooltip"
+],
+[
+"Colors",
+"label"
+],
+[
+"Cursor Hue",
+"label"
+],
+[
+"Beam Hue",
+"label"
+],
+[
+"Controller Hue",
+"label"
+],
+[
+"Glow Hue",
+"label"
+],
+[
+"Cursor Shade",
+"label"
+],
+[
+"Beam Shade",
+"label"
+],
+[
+"Controller Shade",
+"label"
+],
+[
+"Glow Shade",
+"label"
+],
+[
+"Beam Length",
+"label"
+],
+[
+"Show the color sliders for the cursor, beam, controllers and glow below.",
+"tooltip"
+],
+[
+"Far left: Default, then Gray, then the colors.\nDefault is white; for the controllers, their own look.",
+"tooltip"
+],
+[
+"Gray",
+"value"
+],
+[
+"Left: black. Middle: the full color. Right: white.\nMoving it while on Default changes the color to Gray.",
+"tooltip"
+],
+[
+"Standard: a short beam that fades out.\nAdaptive: goes 90% of the way to your target, then fades out.",
+"tooltip"
+],
+[
+"Hide Windows in Room View",
+"label"
+],
+[
+"On: double-tapping the Steam button hides the screens, menu and keyboard.\nDouble-tap again to bring them back. Off: they stay in view.",
+"tooltip"
+],
+[
+"Find Stronger Node",
+"label"
+],
+[
+"Looking for nodes...",
+"label"
+],
+[
+"Switching nodes...",
+"label"
+],
+[
+"Switched to a stronger node",
+"label"
+],
+[
+"No stronger node found",
+"label"
+],
+[
+"Couldn't switch nodes",
+"label"
+],
+[
+"Switch Nodes: %s",
+"label"
+],
+[
+"No Wide Scans",
+"label"
+],
+[
+"When Fair",
+"label"
+],
+[
+"When Weak",
+"label"
+],
+[
+"When Very Weak",
+"label"
+],
+[
+"Default",
+"label"
+],
+[
+"Experimental: looks for a stronger node at %s or weaker, with a narrow scan first.\nOnly if that finds nothing better does it allow a wide scan, which can freeze the picture.",
+"tooltip"
+],
+[
+"Nightfall leaves Wi-Fi scans and nodes to SteamOS.",
+"tooltip"
+],
+[
+"Holds back wide scans during a stream, because they can freeze the picture.\nNightfall won't switch nodes. SteamOS still can, but it may take longer.",
+"tooltip"
+],
+[
+"Look for a stronger node of your Wi-Fi network now, and switch if there is one.\nThe picture can freeze for a few seconds.",
+"tooltip"
+],
+[
+"Wi-Fi Power Saving",
+"label"
+],
+[
+"Off (recommended): off while Nightfall runs, so you can reconnect right after.\nOn: left on. The Wi-Fi may then stop for a minute after a stream ends.",
+"tooltip"
 ]
 ]

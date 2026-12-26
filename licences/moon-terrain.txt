@@ -1,0 +1,140 @@
+The land in the Artemis backgrounds
+
+The land is the real crater Schlüter on the Moon. It is a drawn scene built
+from the measurements, scans and photographs below, not a photograph of the
+place. The black fade under the viewer's feet is ours.
+
+The shape of the land
+
+    SLDEM2015 (LRO LOLA and SELENE Kaguya TC DEM merge, 59 m a sample):
+    the base shape of the whole scene.
+    Credit: NASA's LOLA Team and JAXA's SELENE/Kaguya Team (ISAS/JAXA)
+    Barker, M. K., et al. (2016), A new lunar digital elevation model from
+    the Lunar Orbiter Laser Altimeter and SELENE Terrain Camera,
+    Icarus 273, 346-355.
+    https://pgda.gsfc.nasa.gov/products/54
+
+    Terrain models by the Lunar Reconnaissance Orbiter Camera (LROC) team
+    from Narrow Angle Camera (NAC) images:
+      NAC_DTM_SCHLUTER01 (3 m a sample): the ground from 1 to 15 km away
+      NAC_DTM_SCHLUTER (5 m): the far hills
+      NAC_DTM_APOLLO17 (2 m): the shapes of some craters in the middle
+        distance, and small relief on the mountain
+      NAC_DTM_MRECRISIUM2 (2 m): the shapes of other craters in the middle
+        distance, and small relief nearer by
+    The mountain: heights we worked out ourselves, with the Ames Stereo
+    Pipeline, from the NAC images M105063640, M105056483, M1450889663 and
+    M1450882643.
+    Credit: NASA/GSFC/Intuitive Machines
+    From NASA's Planetary Data System, https://pds.lroc.im-ldi.com/
+
+    The large crater near the viewer: a crater the Chang'e-4 rover mapped on
+    the Moon's far side (crater 1018, 5 mm a sample), from
+    Li, Y., Fa, W., Jia, B. (2023), Morphological Characterization of
+    Decimeter- to Hectometer-Scale Impact Craters at the Chang'E-3/4/5
+    landing sites, https://doi.org/10.5281/zenodo.7645560
+    See also Guo, D., Fa, W., et al. (2021),
+    https://doi.org/10.5281/zenodo.4971121
+    The authors of the first ask that these papers be cited with it:
+      Liu, Z., et al. (2015), High precision landing site mapping and rover
+      localization for Chang'E-3 mission, Science China Physics, Mechanics
+      & Astronomy 58, 1-11, https://doi.org/10.1007/s11433-014-5612-0
+      Tang, Z., et al. (2020), Physical and mechanical characteristics of
+      lunar soil at the Chang'E-4 landing site, Geophysical Research
+      Letters 47, e2020GL089499, https://doi.org/10.1029/2020GL089499
+      Wu, B., et al. (2021), Centimeter-resolution topographic modeling and
+      fine-scale analysis of craters and rocks at the Chang'E-4 landing
+      site, Earth and Planetary Science Letters 553, 116666,
+      https://doi.org/10.1016/j.epsl.2020.116666
+      Guo, D., et al. (2021), Millimeter- to Decimeter-Scale Surface
+      Roughness of the Moon at the Chang'e-4 Exploration Region,
+      Geophysical Research Letters 48, e2021GL094931,
+      https://doi.org/10.1029/2021GL094931
+      Bo, Z., et al. (2022), A catalogue of meter-scale impact craters in
+      the Chang'E-5 landing area measured from centimeter-resolution
+      descent imagery, Icarus 378, 114943,
+      https://doi.org/10.1016/j.icarus.2022.114943
+    Both are used under the Creative Commons Attribution 4.0 International
+    licence: https://creativecommons.org/licenses/by/4.0/
+    Changes made: made larger, trimmed, reshaped at the rim and blended into
+    the ground around it.
+
+The brightness of the soil on the far hills to the right of the mountain
+
+    Lunar Kaguya Multiband Imager Mosaics, 749 nm, 59 m a pixel: made from
+    reflectance the SELENE team had corrected for the hills' own shading.
+    Credit: JAXA/SELENE
+    Lemelin, M., Lucey, P. G., Miljkovic, K., Gaddis, L. R., Hare, T. and
+    Ohtake, M. (2019), The compositions of the lunar crust and upper mantle:
+    Spectral analysis of the inner rings of lunar impact basins, Planetary
+    and Space Science 165, 230-243.
+    https://www.sciencedirect.com/science/article/pii/S0032063318302319
+    Mosaics from the USGS Astrogeology Science Center,
+    https://astrogeology.usgs.gov/search/map/lunar-kaguya-multiband-imager-mosaics
+    Changes made: a piece was cut out and laid over the hills' shapes, and
+    its brightness set to the scene's.
+
+The light and dark detail on the far wall to the left (Artemis Bright only)
+
+    LROC NAC images M1335882808LE and M1335882808RE, 9 February 2020: the
+    slopes, streaks and small craters on the lit wall 35 to 45 km away.
+    Credit: NASA/GSFC/Intuitive Machines
+    From NASA's Planetary Data System (public domain),
+    https://pds.lroc.im-ldi.com/data/LRO-L-LROC-2-EDR-V1.0/LROLRC_0042B/DATA/ESM4/2020040/NAC/M1335882808LE.IMG
+    and M1335882808RE.IMG in the same folder.
+    Changes made: laid out as seen from the viewer's spot, its detail laid
+    over the wall at the scene's own brightness and color, and its black
+    patches at the left end softened. The dark hill beside the wall has no
+    photograph on it: its faint light is worked out by computer, with a side
+    light we added.
+
+The stones
+
+    Shapes and surfaces from 3D scans of rocks the Apollo missions brought
+    back (samples 10021, 12019, 14305, 14316, 14321, 15016, 15556, 60019,
+    60025, 60639, 65035, 67016, 70175, 70295, 76535, 78236 and 79115), put at
+    other sizes and turned.
+    Credit: NASA, Astromaterials 3D. These 3D reconstructed image data were
+    produced at the Lunar Sample Laboratory Facility, NASA Johnson Space
+    Center, funded by NASA Planetary Data Archiving, Restoration, and Tools
+    Program, Proposal No. 15-PDART15_2-0041.
+    https://ares.jsc.nasa.gov/Astromaterials3D/
+
+The pattern on the ground
+
+    LROC NAC DTM Orthophoto, Mare Crisium (2),
+    NAC_DTM_MRECRISIUM2_M150117856_50CM (0.5 m a pixel): small craters, rocks
+    and dark and pale patches in the middle distance.
+    Credit: NASA/GSFC/Intuitive Machines
+    https://data.lroc.im-ldi.com/lroc/view_rdr_product/NAC_DTM_MRECRISIUM2_M150117856_50CM
+
+    Apollo surface photographs: the finest pattern of the nearest ground.
+    Apollo 11 frames AS11-40-5881, 5889, 5890 and 5891, and Apollo 17
+    panoramas JSC2004e52773, 52774, 52775, 52777 and 52778 and
+    JSC2007e045387 and 045388.
+    Photographs: NASA
+    Scans from the Lunar and Planetary Institute's Apollo Surface Panoramas
+    https://www.lpi.usra.edu/resources/apollopanoramas/
+    Used under the Creative Commons Attribution 4.0 International licence:
+    https://creativecommons.org/licenses/by/4.0/
+    Changes made: the ground in each was turned into a top-down view, the
+    film's crosshairs were filled in, the shadows of the lander, the
+    astronauts and their equipment were left out, the brightness was evened
+    out, and the pieces were combined into one repeating pattern turned to
+    the scene's light.
+
+Changes made to all of it: a piece around the crater was cut out and
+smoothed slightly; the parts above were turned, repeated and blended
+together; soil, small craters and fine roughness worked out by computer were
+added; then the land was lit by the Earth and drawn as seen from a spot on
+the crater's floor.
+
+The sky
+
+    The stars are drawn from ESA's Hipparcos Catalogue and the Tycho-2
+    Catalogue, for non-commercial use only (see NOTICE-stars.txt). The Milky
+    Way's glow is from ESO's photograph (see NOTICE-eso.txt). The Earth is
+    NASA/NOAA's picture (see NOTICE-earth.txt).
+
+NASA, JAXA, Intuitive Machines, the Lunar and Planetary Institute and the
+authors of the Chang'e-4 crater data do not endorse this software.

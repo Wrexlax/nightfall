@@ -1,5 +1,12 @@
 # User-invoked pairing dialog. Never expose host credentials or PINs in argv.
 $ErrorActionPreference='Stop'
+# Steam Frame port: when Meteor runs as administrator, the copy's own dialog
+# is opened, after Windows' prompt.
+$copy=Join-Path $PSScriptRoot 'administrator'
+if((Test-Path -LiteralPath (Join-Path $PSScriptRoot 'run-as-administrator')) -and (Test-Path -LiteralPath (Join-Path $copy 'protected-copy')) -and (Test-Path -LiteralPath (Join-Path $copy 'Pair-Headset.ps1'))) {
+    try {Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+(Join-Path $copy 'Pair-Headset.ps1')+'"')} catch {}
+    exit
+}
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 . (Join-Path $PSScriptRoot 'Meteor-Cli.ps1')

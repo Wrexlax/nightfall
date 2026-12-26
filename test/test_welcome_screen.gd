@@ -113,7 +113,7 @@ func _test_order_apps() -> void:
 	]
 	assert(_names(WelcomeScreen.order_apps(host_order)) == ["Desktop", "Steam Big Picture", "Photoshop", "Hades", "Celeste"])
 	# Missing entries just fall through; case and whitespace don't matter.
-	assert(_names(WelcomeScreen.order_apps([{"name": "Zed"}, {"name": " steam "}, {"name": "Alpha"}])) == [" steam ", "Zed", "Alpha"])
+	assert(_names(WelcomeScreen.order_apps([{"name": "Zed"}, {"name": " steam "}, {"name": "Alpha"}])) == ["steam", "Zed", "Alpha"])
 	assert(WelcomeScreen.order_apps([]).is_empty())
 
 func _test_merge_mdns_hosts() -> void:

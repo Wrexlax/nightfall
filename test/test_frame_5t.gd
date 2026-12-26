@@ -9,6 +9,10 @@ class FakeSettings:
 	extends RefCounted
 	var frame_flat_3d := false
 	var frame_fast_filter := true
+	func flat_3d() -> bool:
+		return frame_flat_3d
+	func fast_filter() -> bool:
+		return frame_fast_filter
 	var ambient_mode := 0
 
 class FakeMain:
@@ -45,7 +49,7 @@ func _system() -> void:
 	stats.thermal_root = base.path_join("thermal")
 	var found := stats.setup()
 	assert(found.contains("3d00000.gpu") and found.contains("gpuss-0"), found)
-	assert(stats.sample() == "gpu clock 585 MHz, hottest 63 C (gpuss-0)", stats.sample())
+	assert(stats.sample() == "gpu clock 585 MHz, graphics chip 63 C, processor 58 C, hottest 63 C (gpuss-0)", stats.sample())
 	# Nothing there (another machine): no text, no error.
 	var none := FrameSystemStats.new()
 	none.devfreq_root = base.path_join("missing")
@@ -61,11 +65,12 @@ func _screen_size() -> void:
 		for v in range(0, 101, 5):
 			var width := SettingsController.screen_width_from_slider(v, distance)
 			assert(width <= VRScreen.MAX_WIDTH_PER_METRE * distance + 0.001)
-			assert(SettingsController.screen_width_to_slider(width, distance) == v)
+			# 9x: widths snap to round numbers, so the way back is within one mark.
+			assert(absi(SettingsController.screen_width_to_slider(width, distance) - v) <= 5)
 	# The size that got stuck: far off the scale, reads as the top of the slider.
 	assert(SettingsController.screen_width_to_slider(42.5, 6.0) == 100)
 	# The default size at the default distance sits at the slider's mark.
-	assert(SettingsController.screen_width_to_slider(2.24, 2.25) == 25)
+	assert(absi(SettingsController.screen_width_to_slider(2.24, 2.25) - 25) <= 1)
 
 var _ran := false
 
@@ -86,6 +91,9 @@ func _process(_delta: float) -> bool:
 	main.add_child(scr.comp_cylinder)
 	main.add_child(scr.comp_viewport)
 
+	# These exercise the curve drawn in the 3D scene (before
+	# Flat Screen: 3D Scene): the curved-layer trial is switched off here.
+	CompositionLayerManager.curved_layer = false
 	# Flat: the layer shows, nothing is touched.
 	scr.curvature = 0
 	scr.comp_cylinder.visible = true

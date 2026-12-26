@@ -85,7 +85,7 @@ func save_host_state():
 	save.save(HOST_STATE_PATH)
 
 ## Removes a PC's saved settings along with the PC. Settings filed under its
-## address by builds before 6s stay while another saved PC is at that address:
+## address by older builds stay while another saved PC is at that address:
 ## they are that one's starting point too.
 func forget_host_state(host: Dictionary, remaining_hosts: Array) -> void:
 	var save := ConfigFile.new()
@@ -132,7 +132,7 @@ func load_host_state(address: String):
 		main.settings_controller.ai_3d_models.size())
 	if main.device_is_steam_frame:
 		# A rate saved before the Frame's list stopped at its display's highest.
-		host.stream_fps = mini(host.stream_fps, SettingsController.FRAME_MAX_STREAM_FPS)
+		host.stream_fps = clampi(host.stream_fps, SettingsController.FRAME_MIN_STREAM_FPS, SettingsController.FRAME_MAX_STREAM_FPS)
 	# Model may not actually belong to the loaded Type (main.settings.host.ai_3d_backend_pref) -
 	# persistence-codec migrations (including pre-Type legacy formats) can land here with
 	# them disagreeing. Snaps Model to Type's first matching entry if so;
@@ -248,6 +248,13 @@ func sync_ui_to_settings(apply_runtime: bool = true):
 			main.ui_controller.update_option_btn(main._ui_voice_model_btn, VoiceTyping.MODEL_LABELS[main.settings.voice_model])
 		if main._ui_voice_ease_btn:
 			main.ui_controller.update_option_btn(main._ui_voice_ease_btn, "On" if main.settings.frame_voice_eases_depth else "Off")
+		if main._ui_voice_threads_btn:
+			main.ui_controller.update_option_btn(main._ui_voice_threads_btn, str(main.settings.frame_voice_threads))
+		if main._ui_smooth_video_btn:
+			main.ui_controller.update_option_btn(main._ui_smooth_video_btn, "On" if main.settings.frame_smooth_video else "Off")
+		main.settings_controller.refresh_speech_model_rows()
+		if main._ui_cursor_size_btn:
+			main.settings_controller.refresh_cursor_size_btn()
 		if main._ui_voice_commands_btn:
 			main.ui_controller.update_option_btn(main._ui_voice_commands_btn, "On" if main.settings.voice_commands else "Off")
 		if main._ui_logging_btn:
@@ -260,6 +267,8 @@ func sync_ui_to_settings(apply_runtime: bool = true):
 			main.settings_controller.refresh_start_distance_btn()
 		if main._ui_keep_room_btn:
 			main.ui_controller.update_option_btn(main._ui_keep_room_btn, "Same Spot" if main.settings.keep_room_position else "In Front")
+		if main._ui_room_hide_btn:
+			main.ui_controller.update_option_btn(main._ui_room_hide_btn, "On" if main.settings.hide_in_room_view else "Off")
 		if main._ui_kb_follow_btn:
 			main.ui_controller.update_option_btn(main._ui_kb_follow_btn, "On" if main.settings.keyboard_follows_screen else "Off")
 		if main._ui_head_lock_btn:
@@ -267,19 +276,43 @@ func sync_ui_to_settings(apply_runtime: bool = true):
 		if main._ui_haptics_btn:
 			main.ui_controller.update_option_btn(main._ui_haptics_btn, main.settings_controller.HAPTICS_LABELS[main.settings.haptics])
 		if main._ui_mic_key_btn:
-			main.ui_controller.update_option_btn(main._ui_mic_key_btn, "Windows" if main.settings.mic_key_mode == 1 else "Nightfall")
+			main.ui_controller.update_option_btn(main._ui_mic_key_btn, main.settings_controller.mic_key_label())
+		if main._ui_legacy_btn:
+			main.ui_controller.update_option_btn(main._ui_legacy_btn, main.settings_controller.legacy_label())
+		if main._ui_safeguards_btn:
+			main.ui_controller.update_option_btn(main._ui_safeguards_btn, main.settings_controller.safeguards_label())
+			main.settings_controller.apply_legacy_options(true)
 		if main._ui_flat_mode_btn:
 			main.ui_controller.update_option_btn(main._ui_flat_mode_btn, "3D Scene" if main.settings.frame_flat_3d else "Layer")
 			if main._ui_foveation_btn:
 				main.ui_controller.update_option_btn(main._ui_foveation_btn, main.settings_controller.FOVEATION_LABELS[main.settings.frame_foveation])
-			if main._ui_flat_detail_btn:
-				main.ui_controller.update_option_btn(main._ui_flat_detail_btn, main.settings_controller.flat_screen_detail_label())
 			if main._ui_curved_filter_btn:
 				main.ui_controller.update_option_btn(main._ui_curved_filter_btn, "Fast" if main.settings.frame_fast_filter else "Full")
+			if main._ui_bg_res_btn:
+				main.ui_controller.update_option_btn(main._ui_bg_res_btn, main.settings_controller.bg_res_label())
+			if main._ui_scene_res_btn:
+				main.ui_controller.update_option_btn(main._ui_scene_res_btn, main.settings_controller.scene_res_label())
+			if main._ui_curved_layer_btn:
+				main.ui_controller.update_option_btn(main._ui_curved_layer_btn, "Layer" if main.settings.frame_curved_layer else "3D Scene")
+			if main._ui_wifi_power_btn:
+				main.ui_controller.update_option_btn(main._ui_wifi_power_btn, main.settings_controller.wifi_power_label())
+			if main._ui_dashboard_icon_btn:
+				main.ui_controller.update_option_btn(main._ui_dashboard_icon_btn, main.settings_controller.dashboard_icon_label())
+			if main._ui_heat_icon_btn:
+				main.ui_controller.update_option_btn(main._ui_heat_icon_btn, main.settings_controller.HEAT_ICON_LABELS[main.settings.frame_heat_icon])
+			if main._ui_battery_icon_btn:
+				main.ui_controller.update_option_btn(main._ui_battery_icon_btn, FrameHeadsetPanel.BATTERY_ICON_LABELS[main.settings.frame_battery_icon])
+			if main._ui_clipboard_btn:
+				main.ui_controller.update_option_btn(main._ui_clipboard_btn, "On" if main.settings.clipboard_sharing else "Off")
+				main.ui_controller.apply_heat_icon()
+			if main._ui_heat_warning_btn:
+				main.ui_controller.update_option_btn(main._ui_heat_warning_btn, "On" if main.settings.frame_heat_warning else "Off")
 		if main._ui_pointer_ray_btn:
 			main.ui_controller.update_option_btn(main._ui_pointer_ray_btn, "On" if main.settings.show_pointer_ray else "Off")
 		if main._ui_cursor_follow_btn:
 			main.ui_controller.update_option_btn(main._ui_cursor_follow_btn, main.settings_controller.cursor_follow_label())
+		if main._ui_put_down_btn:
+			main.ui_controller.update_option_btn(main._ui_put_down_btn, main.settings_controller.put_down_label())
 		if main._ui_face_swap_btn:
 			main.ui_controller.update_option_btn(main._ui_face_swap_btn, main.settings_controller.GAMEPAD_LAYOUT_LABELS[clampi(main.settings.gamepad_layout, 0, 2)])
 		if main._ui_ctrl_models_btn:
@@ -287,11 +320,15 @@ func sync_ui_to_settings(apply_runtime: bool = true):
 		main.update_frame_controller_models()
 		main.ui_controller.update_option_btn(main._ui_curve_btn, main.curvature_labels[clampi(main.curvature, 0, main.curvature_labels.size() - 1)])
 		main.ui_controller.update_option_btn(main._ui_pt_btn, "On" if main.settings.passthrough_enabled else "Off")
-		main.ui_controller.update_option_btn(main._ui_bg_btn, main.background_labels[clampi(main.settings.background_mode, 0, main.background_labels.size() - 1)])
+		main.ui_controller.update_option_btn(main._ui_bg_btn, main.settings_controller.background_label())
+		if main._ui_bg_guard_btn:
+			main.ui_controller.update_option_btn(main._ui_bg_guard_btn, "On" if main.settings.frame_bg_rate_guard else "Off")
 		main.ui_controller.update_option_btn(main._ui_sharpen_btn, main.settings_controller.get_sharpen_label(main.settings.sharpen_mode))
 		main.ui_controller.update_option_btn(main._ui_brightness_btn, "%+d%%" % main.settings.brightness_pct)
 		main.ui_controller.update_option_btn(main._ui_contrast_btn, "%d%%" % main.settings.contrast_pct)
 		main.ui_controller.update_option_btn(main._ui_gamma_btn, "%d%%" % main.settings.gamma_pct)
+		if main.device_is_steam_frame:
+			main.settings_controller.refresh_picture_sliders()
 		main.ui_controller.update_ambient_btn_state()
 		main.ui_controller.update_option_btn(main._ui_3d_cursor_position_btn, main.settings_controller.get_ai_3d_cursor_position_label())
 		main.ui_controller.update_option_btn(main._ui_cursor_btn, main.cursor_labels[clampi(main.settings.cursor_mode, 0, main.cursor_labels.size() - 1)])
@@ -310,6 +347,23 @@ func sync_ui_to_settings(apply_runtime: bool = true):
 		main.settings_controller.refresh_passthrough_fade_btn()
 		if main._ui_icon_backdrop_btn:
 			main.ui_controller.update_option_btn(main._ui_icon_backdrop_btn, "On" if main.settings.icon_backdrop else "Off")
+		if main._ui_eye_res_btn:
+			main.ui_controller.update_option_btn(main._ui_eye_res_btn, main.settings_controller.eye_resolution_label())
+		if main._ui_controllers_front_btn:
+			main.ui_controller.update_option_btn(main._ui_controllers_front_btn, "On" if main.settings.controllers_in_front else "Off")
+		main.settings_controller.apply_beam_look()
+		if main._ui_rest_circles_btn:
+			main.ui_controller.update_option_btn(main._ui_rest_circles_btn, "On" if main.settings.rest_circles else "Off")
+		if main._ui_bar_hide_btn:
+			main.ui_controller.update_option_btn(main._ui_bar_hide_btn, SettingsController.BAR_SHOW_LABELS[main.settings.frame_bar_show])
+		if main._ui_pad_ray_btn:
+			main.ui_controller.update_option_btn(main._ui_pad_ray_btn, "Hidden" if main.settings.frame_pad_hides_ray else "Shown")
+		if main._ui_hide_cursor_btn:
+			main.ui_controller.update_option_btn(main._ui_hide_cursor_btn, "On" if main.settings_controller.pc_cursor_hidden_now() else "Off")
+		if main._ui_pad_icon_btn:
+			main.ui_controller.update_option_btn(main._ui_pad_icon_btn, "Always Shown" if main.settings.frame_pad_icon_always else "Auto-Hide")
+		if main._ui_pad_sticks_btn:
+			main.ui_controller.update_option_btn(main._ui_pad_sticks_btn, "On" if main.settings.frame_pad_stick_shortcut else "Off")
 		if main._ui_quick_start_btn:
 			main.ui_controller.update_option_btn(main._ui_quick_start_btn, "On" if main.settings.quick_start_enabled else "Off")
 		if main._ui_audio_boost_btn:

@@ -59,6 +59,39 @@ const ICON_GAP_RATIO := 0.014
 const HIT_SIZE_RATIO := 0.044
 const COMP_VIEWPORT_SIZE := Vector2i(981, 98)
 const HIDE_DELAY_SECONDS := 0.5
+## Steam Frame: how long the bar and icons stay up after the pointer leaves
+## them (the pointer can slip off the bar's thin hit area onto nothing while
+## it still looks on the bar).
+const FRAME_HIDE_DELAY_SECONDS := 1.2
+func hide_delay() -> float:
+	return FRAME_HIDE_DELAY_SECONDS if main != null and main.get("device_is_steam_frame") == true else HIDE_DELAY_SECONDS
+
+## Steam Frame: off. CompositionScreenControls hides the scene copies of the
+## grab bar, its icons and the corner handles (render layers) while their
+## sharp controls layer is actually shown; their Area3Ds stay, because they
+## are what the pointer hits.
+const FRAME_LAYER_CONTROLS := false
+var _layer_controls_logged := false
+
+func _hide_scene_controls(screen: VRScreen, hide: bool = true) -> void:
+	var meshes: Array = []
+	if screen.grab_bar: meshes.append(screen.grab_bar)
+	if screen.shortcut_backdrop: meshes.append(screen.shortcut_backdrop)
+	for action in screen.shortcut_buttons:
+		var icon = screen.shortcut_buttons[action]
+		if icon:
+			meshes.append(icon)
+			var dot = icon.get_node_or_null("LiveDot")
+			if dot: meshes.append(dot)
+	for h in screen.corner_handles:
+		if h: meshes.append(h)
+	var want := 1.0 if hide else 0.0
+	for m in meshes:
+		if m is GeometryInstance3D and m.transparency != want:
+			m.transparency = want
+	if hide and not _layer_controls_logged:
+		_layer_controls_logged = true
+		main._log("[COMP] Steam Frame: grab bar, icons and corners shown on the controls layer only (scene copies fully transparent)")
 
 # Steam Frame Gamepad mode: only the gamepad icon shows, in the bar's place.
 static var pad_centered := false
@@ -218,6 +251,27 @@ func _make_live_dot() -> MeshInstance3D:
 	dot.visible = false
 	return dot
 
+## Steam Frame, Gamepad mode with the controls locked: the lone gamepad icon
+## only appears once the pointer has rested on the bar's place for
+## LOCKED_PAD_DWELL_SECONDS, so a sweep of the pointer past it doesn't make
+## the icon flash on and off in the middle of a game. Once shown it stays
+## for as long as the controls stay revealed, as the bar does.
+const LOCKED_PAD_DWELL_SECONDS := 0.35
+var _pointed_this_frame := false
+var _locked_dwell := 0.0
+var locked_pad_shown := false
+
+func _count_locked_dwell(delta: float) -> void:
+	if _pointed_this_frame:
+		_locked_dwell += maxf(delta, 0.0)
+		if _locked_dwell >= LOCKED_PAD_DWELL_SECONDS:
+			locked_pad_shown = true
+	else:
+		_locked_dwell = 0.0
+	_pointed_this_frame = false
+	if revealed_screen == null:
+		locked_pad_shown = false
+
 func begin_pointer_frame(delta: float = 0.0) -> void:
 	hovered_action = &""
 	if revealed_screen:
@@ -228,6 +282,7 @@ func begin_pointer_frame(delta: float = 0.0) -> void:
 		_point_time_remaining = maxf(_point_time_remaining - maxf(delta, 0.0), 0.0)
 		if _point_time_remaining <= 0.0:
 			pointed_screen = null
+	_count_locked_dwell(delta)
 
 ## The screen being pointed at (it or its controls). Only that screen submits its controls
 ## layer: the headset composites at most 16 layers a frame, and four screens each with an
@@ -238,13 +293,25 @@ var _point_time_remaining := 0.0
 func point_at(screen: VRScreen) -> void:
 	if screen:
 		pointed_screen = screen
-		_point_time_remaining = HIDE_DELAY_SECONDS
+		_point_time_remaining = hide_delay()
 
 func reveal_controls(screen: VRScreen) -> void:
 	if screen:
 		revealed_screen = screen
-		_reveal_time_remaining = HIDE_DELAY_SECONDS
+		_reveal_time_remaining = hide_delay()
+		_pointed_this_frame = true
 		point_at(screen)
+
+## Steam Frame: the band under a screen where its bar and icons sit,
+## a little wider and taller than they are. Pointing anywhere in it shows
+## them, not only on their own small hit areas. In the screen's own
+## (flat) coordinates; a curved screen's bar is on its flat centre line.
+static func reveal_band(mesh_size: Vector2, grab_y: float) -> Rect2:
+	var half_w := mesh_size.x * (STRIP_WIDTH_RATIO * 0.5 + 0.03)
+	var strip_h := mesh_size.x * STRIP_HEIGHT_RATIO
+	var top := -mesh_size.y * 0.5
+	var bottom := grab_y - strip_h * 0.5 - mesh_size.x * 0.03
+	return Rect2(Vector2(-half_w, bottom), Vector2(half_w * 2.0, top - bottom))
 
 func controls_are_revealed(screen: VRScreen) -> bool:
 	return screen != null and screen == revealed_screen
@@ -274,12 +341,59 @@ func invoke(action: StringName) -> void:
 	main._log("[SHORTCUT] Activated %s from primary screen" % String(action))
 	refresh_visuals(main.primary_screen)
 
+## Steam Frame, Advanced Settings > Grab Bar: Always Shown: the main screen's
+## bar stays up when it isn't pointed at. Three places go by this: the bar's
+## panel in the controls layer and the 3D bar (both below), and the bar's
+## resting colour (XRInteraction), which is otherwise too faint to see.
+## The main screen while something of its controls shows without being
+## pointed at, so it keeps the sharp controls layer instead of the soft copy
+## in the 3D scene (the controls layer is otherwise kept only while a screen
+## is pointed at): its lone gamepad icon (Gamepad mode with the controls
+## locked), or the bar, or bar and icons, with Grab Bar: Always Shown.
+func layer_kept_screen() -> VRScreen:
+	if not main.device_is_steam_frame:
+		return null
+	if main.xr_interaction != null and main.xr_interaction.screen_controls_locked():
+		if locked_pad_shown or main.settings.frame_pad_icon_always:
+			return main.primary_screen
+		return null
+	if bar_always(main.primary_screen):
+		return main.primary_screen
+	return null
+
+func bar_always(screen: VRScreen) -> bool:
+	return main.device_is_steam_frame and main.settings.frame_bar_show > 0 and screen == main.primary_screen
+
+## The same for the icons under the bar (Grab Bar: Bar and Icons).
+func icons_always(screen: VRScreen) -> bool:
+	return bar_always(screen) and main.settings.frame_bar_show > 1
+
+## The bar's opacity when nothing points at it.
+const IDLE_BAR_ALPHA := 0.05
+const ALWAYS_BAR_ALPHA := 0.2
+func idle_bar_alpha(screen: VRScreen) -> float:
+	return ALWAYS_BAR_ALPHA if bar_kept_shown(screen) else IDLE_BAR_ALPHA
+
+## Steam Frame: another screen's grab bar (in the 3D scene) shows when
+## pointed near, as the main screen's does.
+func extra_bar_revealed(screen: VRScreen) -> bool:
+	return main.device_is_steam_frame and screen != main.primary_screen and controls_are_revealed(screen)
+
+## Grab Bar: Bar Shown (or Bar and Icons) keeps every screen's bar in
+## view, not only the main screen's (their icons stay the main screen's).
+func bar_kept_shown(screen: VRScreen) -> bool:
+	return main.device_is_steam_frame and main.settings.frame_bar_show > 0 and screen != null
+
 func refresh_visuals(screen: VRScreen) -> void:
 	if not screen:
 		return
 	var changed = false
-	var show = screen == main.primary_screen and controls_are_revealed(screen)
+	var show = screen == main.primary_screen and (controls_are_revealed(screen) or icons_always(screen))
 	var frame: bool = main.device_is_steam_frame
+	if frame and FRAME_LAYER_CONTROLS:
+		# Only while the controls layer is in use (a Layer screen); with
+		# Flat Screen: 3D Scene the scene copies are the only ones.
+		_hide_scene_controls(screen, main.comp != null and main.comp.in_use)
 	var faint_icons: bool = frame and not main.settings.icon_backdrop
 	var locked: bool = frame and main.xr_interaction != null and main.xr_interaction.screen_controls_locked()
 	if frame and screen == main.primary_screen and locked != pad_centered:
@@ -308,7 +422,7 @@ func refresh_visuals(screen: VRScreen) -> void:
 			# Steam Frame: the bar only shows when you point near it, and not
 			# at all while Gamepad mode has the controls locked.
 			if frame:
-				var bar_vis: bool = (show or main.grabbed_node == screen) and not locked
+				var bar_vis: bool = (show or extra_bar_revealed(screen) or bar_kept_shown(screen) or main.grabbed_node == screen) and not locked
 				if bar.visible != bar_vis:
 					bar.visible = bar_vis
 					changed = true
@@ -326,7 +440,7 @@ func refresh_visuals(screen: VRScreen) -> void:
 	# Steam Frame: the bar itself (the 3D one drawn in the scene) hides with
 	# the icons, and stays hidden while Gamepad mode has the controls locked.
 	if frame and screen.grab_bar:
-		var bar_shown: bool = (show or main.grabbed_node == screen) and not locked
+		var bar_shown: bool = (show or extra_bar_revealed(screen) or bar_kept_shown(screen) or main.grabbed_node == screen) and not locked
 		# Hiding the node (not just its colour) - its Area3D still catches the
 		# pointer, which is what reveals the bar again.
 		if screen.grab_bar.visible != bar_shown:
@@ -342,7 +456,10 @@ func refresh_visuals(screen: VRScreen) -> void:
 			color = ACTIVE_HOVER_COLOR if action == hovered_action else ACTIVE_COLOR
 		else:
 			color = HOVER_COLOR if action == hovered_action else IDLE_COLOR
-		var icon_show: bool = show and (not locked or action == ACTION_PAD)
+		var icon_show: bool = show and (not locked or (action == ACTION_PAD and locked_pad_shown))
+		# Game Mode > Gamepad Icon: Always Shown.
+		if locked and action == ACTION_PAD and main.settings.frame_pad_icon_always and screen == main.primary_screen:
+			icon_show = true
 		if locked and action == ACTION_PAD:
 			# Standing in for the bar: the bar's dusky blue, not eye-catching.
 			color = LOCKED_PAD_HOVER_COLOR if action == hovered_action else LOCKED_PAD_COLOR

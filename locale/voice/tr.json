@@ -192,6 +192,299 @@
 		],
 		"page down": [
 			"sayfa aşağı"
+		],
+		"head lock tilt": [
+			"baş kilidi eğim",
+			"baş kilidi eğik"
+		],
+		"head lock level": [
+			"baş kilidi düz",
+			"baş kilidi yatay"
+		],
+		"reset positions": [
+			"konumları sıfırla",
+			"varsayılan konumlar",
+			"ekran konumunu sıfırla"
+		],
+		"screen size #": [
+			"ekran boyutu #",
+			"ekran genişliği #"
+		],
+		"bigger screen": [
+			"daha büyük ekran",
+			"ekranı büyüt"
+		],
+		"smaller screen": [
+			"daha küçük ekran",
+			"ekranı küçült"
+		],
+		"screen distance #": [
+			"ekran mesafesi #"
+		],
+		"hide screens": [
+			"ekranları gizle",
+			"tüm ekranları gizle"
+		],
+		"show screens": [
+			"ekranları göster",
+			"tüm ekranları göster"
+		],
+		"cursor size #": [
+			"imleç boyutu #"
+		],
+		"bigger cursor": [
+			"daha büyük imleç",
+			"imleci büyüt"
+		],
+		"smaller cursor": [
+			"daha küçük imleç",
+			"imleci küçült"
+		],
+		"hide pc cursor": [
+			"pc imlecini gizle",
+			"bilgisayar imlecini gizle",
+			"fare imlecini gizle"
+		],
+		"show pc cursor": [
+			"pc imlecini göster",
+			"bilgisayar imlecini göster",
+			"fare imlecini göster"
+		],
+		"open display": [
+			"ekran sekmesi",
+			"ekran sekmesini aç"
+		],
+		"open picture": [
+			"görüntü sekmesi",
+			"görüntü sekmesini aç"
+		],
+		"open stream": [
+			"yayın sekmesi",
+			"yayın sekmesini aç"
+		],
+		"open ai 3d": [
+			"yapay zeka 3d sekmesi",
+			"3d sekmesi",
+			"3d sekmesini aç",
+			"ai 3d sekmesi"
+		],
+		"open control": [
+			"kontrol sekmesi",
+			"kontrol sekmesini aç"
+		],
+		"open buttons": [
+			"düğmeler sekmesi",
+			"düğmeler sekmesini aç"
+		],
+		"open screens": [
+			"ekranlar sekmesi",
+			"ekranlar sekmesini aç",
+			"monitörler sekmesi"
+		],
+		"advanced settings": [
+			"gelişmiş ayarlar",
+			"ayarları aç",
+			"ayarlar"
+		],
+		"headset page": [
+			"başlık sayfası",
+			"sıcaklıkları göster"
+		],
+		"connection page": [
+			"bağlantı sayfası",
+			"bağlantıyı göster"
+		],
+		"find stronger node": [
+			"daha güçlü düğüm bul",
+			"daha güçlü düğüm ara",
+			"daha iyi düğüm bul"
+		],
+		"voice commands": [
+			"sesli komutlar",
+			"ne söyleyebilirim",
+			"sesli komutları göster"
+		],
+		"licenses": [
+			"lisanslar",
+			"lisansları göster"
+		],
+		"language": [
+			"dil",
+			"diller",
+			"dilleri göster"
+		],
+		"apply layout": [
+			"düzeni uygula",
+			"yerleşimi uygula"
+		],
+		"save layout": [
+			"düzeni kaydet",
+			"yerleşimi kaydet"
+		],
+		"next layout": [
+			"sonraki düzen",
+			"sonraki yerleşim",
+			"diğer düzen"
+		],
+		"layout #": [
+			"düzen #",
+			"yerleşim #"
+		],
+		"brightness #": [
+			"parlaklık #"
+		],
+		"contrast #": [
+			"kontrast #"
+		],
+		"gamma #": [
+			"gama #"
+		],
+		"sharpen #": [
+			"keskinlik #"
+		],
+		"sharpen off": [
+			"keskinlik kapalı",
+			"keskinliği kapat"
+		],
+		"custom buttons on": [
+			"özel düğmeler açık",
+			"özel düğmeleri aç",
+			"düğmelerimi aç"
+		],
+		"custom buttons off": [
+			"özel düğmeler kapalı",
+			"özel düğmeleri kapat",
+			"düğmelerimi kapat"
+		],
+		"volume # db": [
+			"ses düzeyi # desibel",
+			"ses # desibel",
+			"ses düzeyi # db"
+		],
+		"volume normal": [
+			"normal ses",
+			"ses düzeyi normal",
+			"ses düzeyini sıfırla"
+		],
+		"windows dictation": [
+			"windows dikte",
+			"dikte"
+		],
+		"arrow up": [
+			"yukarı ok",
+			"ok yukarı"
+		],
+		"arrow down": [
+			"aşağı ok",
+			"ok aşağı"
+		],
+		"arrow left": [
+			"sol ok",
+			"ok sol"
+		],
+		"arrow right": [
+			"sağ ok",
+			"ok sağ"
+		],
+		"home key": [
+			"home tuşu"
+		],
+		"end key": [
+			"end tuşu"
+		],
+		"insert key": [
+			"insert tuşu"
+		],
+		"space": [
+			"boşluk",
+			"boşluk tuşu"
+		],
+		"caps lock": [
+			"caps lock",
+			"büyük harf kilidi"
+		],
+		"back tab": [
+			"shift tab",
+			"geri sekme"
+		],
+		"control alt delete": [
+			"control alt delete",
+			"ctrl alt delete"
+		],
+		"snap left": [
+			"pencereyi sola yasla",
+			"pencere sola"
+		],
+		"snap right": [
+			"pencereyi sağa yasla",
+			"pencere sağa"
+		],
+		"maximize": [
+			"ekranı kapla",
+			"pencereyi büyüt"
+		],
+		"minimize": [
+			"simge durumuna küçült",
+			"pencereyi küçült"
+		],
+		"full screen": [
+			"tam ekran",
+			"tam ekrandan çık"
+		],
+		"move to left monitor": [
+			"sol monitöre taşı",
+			"pencereyi sol monitöre taşı",
+			"sol monitör"
+		],
+		"move to right monitor": [
+			"sağ monitöre taşı",
+			"pencereyi sağ monitöre taşı",
+			"sağ monitör"
+		],
+		"task view": [
+			"görev görünümü"
+		],
+		"clipboard history": [
+			"pano",
+			"pano geçmişi",
+			"panoyu göster"
+		],
+		"emoji": [
+			"emoji",
+			"emojiler"
+		],
+		"play pause": [
+			"oynat duraklat",
+			"oynat",
+			"duraklat"
+		],
+		"next track": [
+			"sonraki parça",
+			"sonraki şarkı",
+			"şarkıyı atla"
+		],
+		"previous track": [
+			"önceki parça",
+			"önceki şarkı"
+		],
+		"stop playback": [
+			"oynatmayı durdur",
+			"müziği durdur",
+			"videoyu durdur"
+		],
+		"pc volume up": [
+			"bilgisayarın sesini yükselt",
+			"pc sesini yükselt"
+		],
+		"pc volume down": [
+			"bilgisayarın sesini azalt",
+			"pc sesini azalt",
+			"bilgisayarın sesini kıs"
+		],
+		"pc mute": [
+			"bilgisayarın sesini kapat",
+			"pc sesini kapat",
+			"bilgisayarı sessize al"
 		]
 	},
 	"typing": {
@@ -228,5 +521,11 @@
 		"note": "Ses düğmenizi basılı tutun ve komutu tek başına söyleyin.",
 		"note_prefix": "Her komuta “Nightfall” diyerek başlayın.",
 		"note_off": "Sesli komutlar kapalı: söylediğiniz her şey yazılır."
-	}
+	},
+	"units": [
+		"metre",
+		"m"
+	],
+	"numbers": {"sıfır": 0, "bir": 1, "iki": 2, "üç": 3, "dört": 4, "beş": 5, "altı": 6, "yedi": 7, "sekiz": 8, "dokuz": 9, "on": 10, "onbir": 11, "oniki": 12, "onüç": 13, "ondört": 14, "onbeş": 15, "onaltı": 16, "onyedi": 17, "onsekiz": 18, "ondokuz": 19, "yirmi": 20, "yirmibir": 21, "yirmiiki": 22, "yirmiüç": 23, "yirmidört": 24, "yirmibeş": 25, "yirmialtı": 26, "yirmiyedi": 27, "yirmisekiz": 28, "yirmidokuz": 29, "otuz": 30, "otuzbir": 31, "otuziki": 32, "otuzüç": 33, "otuzdört": 34, "otuzbeş": 35, "otuzaltı": 36, "otuzyedi": 37, "otuzsekiz": 38, "otuzdokuz": 39, "kırk": 40, "kırkbir": 41, "kırkiki": 42, "kırküç": 43, "kırkdört": 44, "kırkbeş": 45, "kırkaltı": 46, "kırkyedi": 47, "kırksekiz": 48, "kırkdokuz": 49, "elli": 50, "ellibir": 51, "elliiki": 52, "elliüç": 53, "ellidört": 54, "ellibeş": 55, "ellialtı": 56, "elliyedi": 57, "ellisekiz": 58, "ellidokuz": 59, "altmış": 60, "altmışbir": 61, "altmışiki": 62, "altmışüç": 63, "altmışdört": 64, "altmışbeş": 65, "altmışaltı": 66, "altmışyedi": 67, "altmışsekiz": 68, "altmışdokuz": 69, "yetmiş": 70, "yetmişbir": 71, "yetmişiki": 72, "yetmişüç": 73, "yetmişdört": 74, "yetmişbeş": 75, "yetmişaltı": 76, "yetmişyedi": 77, "yetmişsekiz": 78, "yetmişdokuz": 79, "seksen": 80, "seksenbir": 81, "sekseniki": 82, "seksenüç": 83, "seksendört": 84, "seksenbeş": 85, "seksenaltı": 86, "seksenyedi": 87, "seksensekiz": 88, "seksendokuz": 89, "doksan": 90, "doksanbir": 91, "doksaniki": 92, "doksanüç": 93, "doksandört": 94, "doksanbeş": 95, "doksanaltı": 96, "doksanyedi": 97, "doksansekiz": 98, "doksandokuz": 99, "yüz": 100, "yüzon": 110, "yüzyirmi": 120, "yüzyirmibeş": 125, "yüzotuz": 130, "yüzkırk": 140, "yüzelli": 150, "yüzaltmış": 160, "yüzyetmiş": 170, "yüzyetmişbeş": 175, "yüzseksen": 180, "yüzdoksan": 190, "ikiyüz": 200, "ikiyüzon": 210, "ikiyüzyirmi": 220, "ikiyüzyirmibeş": 225, "ikiyüzotuz": 230, "ikiyüzkırk": 240, "ikiyüzelli": 250, "ikiyüzaltmış": 260, "ikiyüzyetmiş": 270, "ikiyüzyetmişbeş": 275, "ikiyüzseksen": 280, "ikiyüzdoksan": 290, "üçyüz": 300, "üçyüzon": 310, "üçyüzyirmi": 320, "üçyüzyirmibeş": 325, "üçyüzotuz": 330, "üçyüzkırk": 340, "üçyüzelli": 350, "üçyüzaltmış": 360, "üçyüzyetmiş": 370, "üçyüzyetmişbeş": 375, "üçyüzseksen": 380, "üçyüzdoksan": 390, "dörtyüz": 400},
+	"languages": {"İngilizce": "english", "Almanca": "german", "Felemenkçe": "dutch", "Afrikaanca": "afrikaans", "İsveççe": "swedish", "Danca": "danish", "Norveççe": "norwegian", "Norveççe Bokmål": "norwegian", "Fince": "finnish", "Fransızca": "french", "İspanyolca": "spanish", "İtalyanca": "italian", "Portekizce": "portuguese", "Lehçe": "polish", "Çekçe": "czech", "Rusça": "russian", "Ukraynaca": "ukrainian", "Türkçe": "turkish", "Japonca": "japanese", "Korece": "korean", "Basitleştirilmiş Çince": "simplified chinese", "Çince": "simplified chinese", "Geleneksel Çince": "traditional chinese"}
 }

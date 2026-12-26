@@ -23,6 +23,8 @@ vcpkg_apply_patches(
         0002-fix-clang-multiversioning-headers.patch
         0003-add-pyrowave-codec.patch
         0004-second-link.patch
+        0005-strict-idr-late-packets.patch
+        0006-second-link-quiet.patch
 )
 
 set(BUILD_SHARED_LIBS OFF)  # 强制构建静态库

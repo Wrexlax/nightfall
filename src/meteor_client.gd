@@ -1,7 +1,7 @@
 class_name MeteorClient
 extends RefCounted
 
-## Nightfall Meteor (meteor/) is an optional companion app on the Sunshine PC.
+## Nightfall Frame Meteor (meteor/) is an optional companion app on the Sunshine PC.
 ## Before each launch the client asks it, on discovery_port(), which ports to
 ## use. When it answers, the launch, RTSP, and stream traffic go through
 ## Meteor's ports instead of Sunshine's; Meteor forwards them to Sunshine.
@@ -21,6 +21,10 @@ const HTTPS_PORT_OPTION := "meteor_https_port"
 ## Meteor's port map for this host, or {} when Meteor isn't running there.
 ## sunshine_https_port guards against a Meteor that fronts a different
 ## Sunshine instance on the same PC.
+## Steam Frame: sent with the hello, so that this port's Meteor can leave its PCVR menu out while a Steam Frame is the headset in use.
+## Set once at start by main.gd; empty on every other device.
+static var hello_headers := PackedStringArray()
+
 static func probe(owner: Node, ip: String, sunshine_https_port: int) -> Dictionary:
 	if ip.is_empty():
 		return {}
@@ -34,7 +38,7 @@ static func probe(owner: Node, ip: String, sunshine_https_port: int) -> Dictiona
 	request.timeout = PROBE_TIMEOUT_SEC
 	owner.add_child(request)
 	var host := "[%s]" % ip if ":" in ip else ip
-	var err := request.request("http://%s:%d/meteor" % [host, port])
+	var err := request.request("http://%s:%d/meteor" % [host, port], hello_headers)
 	if err != OK:
 		request.queue_free()
 		return {}
@@ -44,20 +48,22 @@ static func probe(owner: Node, ip: String, sunshine_https_port: int) -> Dictiona
 		return {}
 	return parse_info(PackedByteArray(result[3]).get_string_from_utf8(), sunshine_https_port)
 
-## The Stream Link choice as Meteor has it: { "choice": 0 both links, 1 the
+## The Stream Connection choice as Meteor has it: { "choice": 0 both links, 1 the
 ## adapter first, 2 Wi-Fi only; "rev": the number of the last pick made in
 ## its own menu }. Empty when it doesn't answer, or is too old to keep one.
 ## From a Meteor that says so, also "depth": whether it offers depth now.
 ## Asked every couple of seconds while a stream runs, so it has its own small
 ## page that Meteor answers without writing to its log.
-static func link_pick(owner: Node, ip: String, sunshine_https_port: int) -> Dictionary:
+## `query`: "?cursor=<0|1>&crev=<n>", this headset's Hide PC Cursor and the
+## number of the last tray pick of it it has seen (Meteor's "cursor-sync").
+static func link_pick(owner: Node, ip: String, sunshine_https_port: int, query := "") -> Dictionary:
 	if ip.is_empty() or is_link_local(ip):
 		return {}
 	var request := HTTPRequest.new()
 	request.timeout = PROBE_TIMEOUT_SEC
 	owner.add_child(request)
 	var host := "[%s]" % ip if ":" in ip else ip
-	if request.request("http://%s:%d/meteor/link" % [host, discovery_port(sunshine_https_port)]) != OK:
+	if request.request("http://%s:%d/meteor/link%s" % [host, discovery_port(sunshine_https_port), query]) != OK:
 		request.queue_free()
 		return {}
 	var result: Array = await request.request_completed
@@ -66,10 +72,10 @@ static func link_pick(owner: Node, ip: String, sunshine_https_port: int) -> Dict
 		return {}
 	return parse_link_pick(PackedByteArray(result[3]).get_string_from_utf8())
 
-## Steam Frame: has Meteor press a volume or playback key on the PC (Meteor
-## 0.9.0-sf13, "media-keys"; meteor/src/media_keys.rs says why the stream
+## Steam Frame: has Meteor press a volume or playback key on the PC (this
+## port's Meteor, "media-keys"; meteor/src/media_keys.rs says why the stream
 ## can't carry them). `key` is one of MEDIA_KEYS' names. Meteor's answer when
-## it pressed the key: { "pressed": key, and from 0.9.0-sf14 "muted": whether
+## it pressed the key: { "pressed": key, "muted": whether
 ## the PC's sound is muted now }; empty otherwise. Meteor only presses keys
 ## for the headset whose stream it carries.
 const MEDIA_KEYS := ["mute", "volume-down", "volume-up", "next", "previous", "stop", "play-pause"]
@@ -102,6 +108,67 @@ static func parse_media_answer(body: String, key: String) -> Dictionary:
 		answer["muted"] = json.data["muted"]
 	return answer
 
+## Steam Frame: which of Windows' cursors the PC shows (this port's Meteor,
+## "cursor-shape"; meteor/src/cursor_shape.rs). Meteor holds the
+## question until the cursor is no longer `seen`, or for 4 seconds, so this
+## can be asked again as soon as it answers. The name (PcCursorShapes), or ""
+## when there was no answer. Meteor only tells the headset whose stream it
+## carries.
+const CURSOR_TIMEOUT_SEC := 6.0
+
+static func cursor_shape_url(ip: String, sunshine_https_port: int, seen: String) -> String:
+	var host := "[%s]" % ip if ":" in ip else ip
+	return "http://%s:%d/meteor/cursor?seen=%s" % [host, discovery_port(sunshine_https_port), seen.uri_encode()]
+
+static func cursor_shape(owner: Node, ip: String, sunshine_https_port: int, seen: String) -> String:
+	return parse_cursor_answer(await _held_question(owner, ip, cursor_shape_url(ip, sunshine_https_port, seen)))
+
+## The answer to a question Meteor may hold for a few seconds; "" without one.
+static func _held_question(owner: Node, ip: String, url: String) -> String:
+	if ip.is_empty() or is_link_local(ip):
+		return ""
+	var request := HTTPRequest.new()
+	request.timeout = CURSOR_TIMEOUT_SEC
+	owner.add_child(request)
+	if request.request(url) != OK:
+		request.queue_free()
+		return ""
+	var result: Array = await request.request_completed
+	request.queue_free()
+	if result[0] != HTTPRequest.RESULT_SUCCESS or result[1] != 200:
+		return ""
+	return PackedByteArray(result[3]).get_string_from_utf8()
+
+## Steam Frame: whether the PC's own mouse is being moved (this port's Meteor,
+## "mouse-moves"; meteor/src/pc_mouse.rs), held like the cursor's shape until it
+## differs from `seen`. 1, 0, or -1 when there was no answer.
+static func mouse_moves(owner: Node, ip: String, sunshine_https_port: int, seen: bool) -> int:
+	return parse_mouse_answer(await _held_question(owner, ip, mouse_moves_url(ip, sunshine_https_port, seen)))
+
+static func mouse_moves_url(ip: String, sunshine_https_port: int, seen: bool) -> String:
+	var host := "[%s]" % ip if ":" in ip else ip
+	return "http://%s:%d/meteor/mouse?seen=%d" % [host, discovery_port(sunshine_https_port), int(seen)]
+
+static func parse_mouse_answer(body: String) -> int:
+	var json := JSON.new()
+	if json.parse(body) != OK or not json.data is Dictionary or not json.data.get("moving", null) is bool:
+		return -1
+	return int(json.data["moving"])
+
+## The name in Meteor's answer, if it looks like one (a few lowercase letters
+## and dashes); "" otherwise.
+static func parse_cursor_answer(body: String) -> String:
+	var json := JSON.new()
+	if json.parse(body) != OK or not json.data is Dictionary:
+		return ""
+	var shape = json.data.get("cursor", null)
+	if not shape is String or shape.is_empty() or shape.length() > 24:
+		return ""
+	for c in shape:
+		if not (c == "-" or (c >= "a" and c <= "z")):
+			return ""
+	return shape
+
 static func parse_link_pick(body: String) -> Dictionary:
 	var json := JSON.new()
 	if json.parse(body) != OK:
@@ -113,10 +180,15 @@ static func parse_link_pick(body: String) -> Dictionary:
 	if not link is Dictionary or not link.has("choice") or not link.has("rev"):
 		return {}
 	var pick := {"choice": clampi(int(link["choice"]), 0, 2), "rev": clampi(int(link["rev"]), 0, 255)}
-	# 0.9.0-sf11: whether depth is offered at this moment.
+	# Whether depth is offered at this moment.
 	if answer.get("depth", null) is bool:
 		pick["depth"] = answer["depth"]
-	# 0.9.0-sf14, to a streaming headset: whether the PC's sound is muted.
+	# Hide PC Cursor as picked in Meteor's tray menu, and that pick's number.
+	var cursor = answer.get("cursor", null)
+	if cursor is Dictionary and cursor.get("hidden", null) is bool and cursor.has("rev"):
+		pick["cursor_hidden"] = cursor["hidden"]
+		pick["cursor_rev"] = clampi(int(cursor["rev"]), 0, 255)
+	# To a streaming headset: whether the PC's sound is muted.
 	if answer.get("muted", null) is bool:
 		pick["muted"] = answer["muted"]
 	return pick
@@ -163,7 +235,7 @@ static func parse_info(body: String, sunshine_https_port: int) -> Dictionary:
 	if not info is Dictionary or info.get("service", "") != "nightfall-meteor":
 		return {}
 	if int(info.get("protocol", 0)) != PROTOCOL_VERSION:
-		push_warning("Nightfall Meteor speaks protocol %d, expected %d" % [int(info.get("protocol", 0)), PROTOCOL_VERSION])
+		push_warning("Nightfall Frame Meteor speaks protocol %d, expected %d" % [int(info.get("protocol", 0)), PROTOCOL_VERSION])
 		return {}
 	var ports = info.get("ports", {})
 	var sunshine = info.get("sunshine", {})
@@ -236,6 +308,32 @@ static func mic_info(info: Dictionary) -> Dictionary:
 	offer["key"] = meteor_key(info)
 	offer["opus"] = formats.has(MIC_FORMAT_OPUS)
 	return offer
+
+## Whether Meteor plays only microphone sessions it was told about
+## (meteor/src/mic.rs, "register"): then Nightfall tells it each session's key.
+static func mic_wants_register(offer: Dictionary) -> bool:
+	return offer.get("register", "") == MIC_REGISTER_PATH
+
+const MIC_REGISTER_PATH := "/meteor/mic/session"
+
+## Tells Meteor this microphone session's public key, over TCP from the
+## streaming address. True when accepted.
+static func register_mic_session(owner: Node, ip: String, sunshine_https_port: int, session_hex: String) -> bool:
+	if ip.is_empty() or session_hex.length() != 64 or not ClassDB.class_exists("HttpRequester"):
+		return false
+	var host := zone_address(ip).replace("%", "%25")
+	if ":" in host: host = "[%s]" % host
+	var url := "http://%s:%d%s" % [host, discovery_port(sunshine_https_port), MIC_REGISTER_PATH]
+	var payload := JSON.stringify({"session": session_hex}).to_utf8_buffer()
+	var state := {"done": false, "code": 0}
+	var requester = ClassDB.instantiate("HttpRequester")
+	requester.request(url, "POST", payload, {"Content-Type": "application/json"}, {}, func(code: int, _body, _headers, _error) -> void:
+		state.code = code
+		state.done = true, 2500)
+	var deadline := Time.get_ticks_msec() + 3000
+	while not state.done and Time.get_ticks_msec() < deadline:
+		await owner.get_tree().process_frame
+	return state.code == 200
 
 ## Trust on first use: the first key a host's Meteor sends is remembered,
 ## and a different one later means another program answered as Meteor (or

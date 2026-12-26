@@ -55,7 +55,7 @@ var _gpu_boost_refresh_timer: float = 0.0
 var _native_depth_capture_active: bool = false
 var _direct_stream_source_bound: bool = false
 var _native_renderer_active: bool = false
-# Nightfall Meteor host depth (see settings_controller.meteor_depth_selected()).
+# Nightfall Frame Meteor host depth (see settings_controller.meteor_depth_selected()).
 # While its maps arrive, depth_texture holds them and on-device capture and
 # inference stop; if they stop, on-device depth takes over again.
 var meteor := MeteorDepthReceiver.new()
@@ -819,7 +819,7 @@ func _update_meteor() -> void:
 		_meteor_keyframe_asks = 0
 		main._log("[METEOR] Connecting to host depth on %s:%d" % [meteor.host, meteor.port])
 	# Steam Frame: a second connection over the headset's second link, while
-	# there is one and Stream Link isn't "Wi-Fi only".
+	# there is one and Stream Connection isn't "Wi-Fi only".
 	var second: String = main.side_channel_second_address() if main.has_method("side_channel_second_address") else ""
 	if second != meteor.second():
 		meteor.set_second(second)
