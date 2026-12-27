@@ -190,7 +190,7 @@ the frames lost and late, and most of the settings below.
   - **Adapter first** leaves your Wi-Fi free and brings it in only when the
     adapter falters.
   - **Wi-Fi only** doesn't use the adapter.
--  **Wi-Fi Power Saving** (Advanced Settings > Performance). I found that
+- **Wi-Fi Power Saving** (Advanced Settings > Performance). I found that
   leaving Wi-Fi power saving on would sometimes stop the headset's Wi-Fi for a
   minute or more after a stream ended, so reconnecting could fail. SteamVR's
   own streams showed this too, not just this port's. Nightfall can switch power
