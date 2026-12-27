@@ -190,14 +190,16 @@ the frames lost and late, and most of the settings below.
   - **Adapter first** leaves your Wi-Fi free and brings it in only when the
     adapter falters.
   - **Wi-Fi only** doesn't use the adapter.
-- **Wi-Fi Power Saving** (Advanced Settings > Performance). With power saving
-  on, the headset's Wi-Fi could stop working for a minute or more after a
-  stream ended, so connecting again failed. Nightfall can switch power saving
-  off while it runs and back on when it closes. The installer asks first. This
-  is the one thing Nightfall uses `sudo` for: the command
+  - **Wi-Fi Power Saving** (Advanced Settings > Performance). I found that
+  leaving Wi-Fi power saving on would sometimes stop the headset's Wi-Fi for a
+  minute or more after a stream ended, so reconnecting could fail. SteamVR's
+  own streams showed this too, not just this port's. Nightfall can switch power
+  saving off while it runs and back on when it closes. The installer asks
+  first. This is the one thing Nightfall uses `sudo` for: the command
   `iw dev wlan0 set power_save off`, and `on` again afterwards. If your SteamOS
   has a sudo password, SteamOS asks for it once and adds a permission for those
-  two commands only; the uninstaller offers to remove it.
+  two commands only. Other apps on your user account could then use those two
+  commands as well. The uninstaller offers to remove the permission.
 - **Mesh Wi-Fi.** As it comes (**Switch Nodes: Default**), Nightfall leaves
   Wi-Fi scans and changing nodes to SteamOS. The other choices keep the headset
   from scanning during a stream, because a wide scan can stop the picture for a
