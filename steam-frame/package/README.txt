@@ -5,11 +5,6 @@ Frame: your PC's screen as a big virtual screen, in 2D or 3D. Nightfall
 is tB0nE's work; this port adapts it to the Frame and is a separate project
 from the original. Free software, GNU GPL version 3.
 
-For non-commercial use only: the pictures of the Artemis backgrounds, because
-their stars come from ESA's Hipparcos catalogue (Credit: ESA). Nightfall's code
-is not affected. Details: files/licenses/NOTICE-stars.txt, or in the app under
-Advanced Settings > About > Licenses.
-
 In this folder:
 - install.sh     double-click this to install or update (step 2 below)
 - uninstall.sh   removes Nightfall again; it asks first
@@ -18,16 +13,16 @@ In this folder:
 
 Install:
 1. Unpack this archive (e.g. in Downloads).
-2. Double-click install.sh in this folder, with Steam running, and choose
-   Launch when asked. Answer its questions (the dashboard icon, the
-   language you will speak, speech models, and Wi-Fi power saving; if
-   SteamVR's "Pause VR when headset is idle" is on, whether to turn that
-   off, because it can black out the picture while you're wearing the
-   headset) and let it download. On its last page choose Done. It copies the app
-   to ~/Games/NightfallFrame and adds "Nightfall (Unofficial Port)" to
+2. Double-click install.sh in this folder and choose Launch when asked.
+   Answer its questions (the dashboard icon, the language you will speak,
+   speech models, and Wi-Fi power saving (see below; this uses sudo, but is
+   optional); if SteamVR's "Pause VR when headset is idle" is on, whether to
+   turn that off, because it can black out the picture while you're wearing
+   the headset) and let it download. On its last page choose Done. It copies
+   the app to ~/Games/NightfallFrame and adds "Nightfall (Unofficial Port)" to
    your Steam library. If double-clicking does nothing, type this in Konsole:
        bash ~/Downloads/NightfallFrame/install.sh
-3. Launch "Nightfall (Unofficial Port)" from the library in the headset.
+3. Launch "Nightfall (Unofficial Port)" from your library.
 
 Nightfall's icon can be pinned to SteamVR's dashboard bar, if you want it.
 The installer asks, and dashboard-icon.sh in ~/Games/NightfallFrame pins
@@ -53,7 +48,7 @@ without them:
 Pairing with your PC:
 1. In Nightfall: Select Server, then Scan Network, and choose your PC in
    the list. Not in the list? Press +, enter the PC's address and choose
-   Pair. Add the host's port when it isn't 47989 (192.168.1.20:49989).
+   Pair. Add the host's port when it isn't 47989 (e.g. 192.168.1.20:49989).
    Meteor's host uses 47989 unless another host has it; then 49989. To see
    which: Meteor's menu > Game streaming host > Open host web page; the port
    to enter is one lower than the page's.
@@ -88,8 +83,8 @@ the English ones), or to remove them, double-click speech-models.sh in
 delete the installed ones.
 They are kept in ~/.local/share/nightfall/whisper/ (about 610 MB together),
 outside the app's folder, so reinstalling or updating doesn't download them
-again. The larger one is skipped when less than 1 GB of space is free; voice
-typing then uses Base. Nothing you say is sent anywhere
+again. The larger one is skipped when less than 1 GB of space is free. If you
+chose both, voice typing then uses Base. Nothing you say is sent anywhere
 or saved: it is turned into text on the headset.
 
 AI 3D (a normal picture turned into 3D):
@@ -100,7 +95,7 @@ headset's default) or its processor. Quality chooses the size of the picture
 the depth is worked out from: Light 256, Balanced 384, Detail 512 (the
 default) or Fine 672 (graphics chip only). Smaller uses less of the headset;
 try it if the picture stutters or the headset runs warm. At 144 Hz, use
-a 1080p stream, or let Meteor make the 3D.
+a 1080p stream and let Meteor make the 3D, or turn 3D off.
 
 The depth models (about 74 MB) are in ~/Games/NightfallFrame/depth_models.
 If you don't use some of them (with Meteor you need none), you can delete
@@ -108,31 +103,29 @@ those files; Nightfall then offers only the choices it finds. The processor's
 models are the three .tflite files. On the graphics chip, two choices share
 each weights file: zipdepth_wide_512x288.ncnn.bin is Detail 512 and Fine 672,
 zipdepth_edgepad_384.ncnn.bin is Light 256 and Balanced 384. Running
-install.sh again, or installing an update, puts them all back.
+install.sh from the downloaded folder again, or installing an update, puts
+them all back.
 
 Good to know:
 - On a network you share with strangers, it's best not to stream anything
   private. The picture isn't encrypted on the local network.
 - Where mesh Wi-Fi hands over between units the picture can stop for a
   second or three.
-- If Steam's own menu comes up over Nightfall and its Resume does nothing
-  (Steam itself crashed and restarted; seen once), exit from Nightfall's
-  menu and start it again.
 - Wi-Fi power saving: with it on, the headset's Wi-Fi can stop working for a
-  minute or more right after a stream ends. Nightfall's launcher switches it
-  off while Nightfall runs and back on when it closes, with sudo running one
-  command (iw dev wlan0 set power_save off, then on). The installer asks once
-  whether it may. On SteamOS sudo has no password unless you set one. If you
-  did, SteamOS's own window then asks for it, and the permission is one file,
-  /etc/sudoers.d/zz-nightfall-wifi-power, for just those two commands.
-  Advanced Settings > Wi-Fi Power Saving changes your answer.
-  Off is recommended. In one test of about 10 minutes each way, no saving
-  was seen with it on.
+  minute or more right after a stream ends. To prevent this, Nightfall's
+  launcher switches power saving off while Nightfall runs and back on when it
+  closes, with sudo running one command (iw dev wlan0 set power_save off, then
+  on). This is optional: the installer asks once whether it may. If you prefer
+  not to use sudo, say no and turn it off yourself in Steam's settings: under
+  Wi-Fi, switch off "Enable Wi-Fi Power Management". On SteamOS sudo has no
+  password unless you set one. If you did, SteamOS's own window then asks for
+  it, and the permission is one file, /etc/sudoers.d/zz-nightfall-wifi-power,
+  for just those two commands. Advanced Settings > Performance > Wi-Fi Power
+  Saving changes your answer. Off is recommended. In one test of about 10
+  minutes each way, no saving was seen with it on.
 - Other languages than English are first drafts.
 - This port keeps its settings in a folder of its own, so the original
-  Nightfall's Steam Frame build can be installed beside it. (Older builds of
-  this port shared a folder with it. If Nightfall ever starts with settings that
-  aren't yours: Advanced Settings > General > Reset Settings, twice.)
+  Nightfall's Steam Frame build can be installed beside it.
 
 Uninstall:
 Double-click uninstall.sh in ~/Games/NightfallFrame (or run it in Konsole:
@@ -159,3 +152,8 @@ The logs below are the untouched originals. They are for your own use;
 send one only to someone you'd tell your home network's addresses to:
 - ~/Games/NightfallFrame/logs/ (one log per launch, newest last)
 - ~/Games/nightfall-install.log (if the installer had trouble)
+
+For non-commercial use only: the pictures of the Artemis backgrounds, because
+their stars come from ESA's Hipparcos and Tycho-2 catalogues (Credit: ESA).
+Nightfall's code is not affected. Details: NOTICE-stars.txt in the licenses
+folder, or in the app under Advanced Settings > About > Licenses.

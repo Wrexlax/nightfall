@@ -3,7 +3,7 @@
 # Copies this folder to ~/Games/NightfallFrame and adds (or updates) the Steam
 # library shortcut "Nightfall (Unofficial Port)" through Steam's local CEF debugging
 # port, the same way Moonlight XR for Frame's installer does (steam_cef.py is
-# from that project, GPLv3). Run it from a terminal on the Frame with Steam running.
+# from that project, GPLv3). Run it from a terminal on the Frame.
 set -u
 # --leave-shortcut: don't touch an existing Steam shortcut or its artwork
 # (for testing the volume buttons after reinstalling).
@@ -212,7 +212,7 @@ apply_icon() {
         if pgrep -u "$(id -u)" -x vrserver >/dev/null 2>&1; then
             ICON_MSG="Nightfall's icon is in SteamVR's dashboard bar (it may take a few seconds to appear). To turn it off or on: Advanced Settings > Dashboard Icon in Nightfall."
         else
-            ICON_MSG="Nightfall's icon appears in SteamVR's dashboard bar once SteamVR is running. To turn it off or on: Advanced Settings > Dashboard Icon in Nightfall."
+            ICON_MSG="Nightfall's icon appears in SteamVR's dashboard bar after the headset's next restart. To turn it off or on: Advanced Settings > Dashboard Icon in Nightfall."
         fi
     else
         if bash "$DEST/overlay/icon-service.sh" off; then
@@ -424,10 +424,8 @@ WKIND="$(cat "$WKIND_FILE" 2>/dev/null)"
 WKIND_ASK=false
 # The language Nightfall's menu is set to, if it has been set ("" otherwise).
 MENU_LANGUAGE=""
-for cfg in "${XDG_DATA_HOME:-$HOME/.local/share}/NightfallFrame/app_state.cfg" \
-           "${XDG_DATA_HOME:-$HOME/.local/share}/godot/app_userdata/Nightfall/app_state.cfg"; do
-    [ -f "$cfg" ] && MENU_LANGUAGE="$(sed -n 's/^language="\([A-Za-z_]*\)".*/\1/p' "$cfg" | head -n 1)" && break
-done
+cfg="${XDG_DATA_HOME:-$HOME/.local/share}/NightfallFrame/app_state.cfg"
+[ -f "$cfg" ] && MENU_LANGUAGE="$(sed -n 's/^language="\([A-Za-z_]*\)".*/\1/p' "$cfg" | head -n 1)"
 if [ "$WKIND" != english ] && [ "$WKIND" != other ]; then
     # Never asked: go by the menu's language, or the headset's own.
     case "${MENU_LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}}" in en*|C|C.*|POSIX|""|auto|system) WKIND=english ;; *) WKIND=other ;; esac
@@ -586,7 +584,7 @@ echo "speech models: $WANT (last time: ${WLAST:-not asked}; installed: base $HAV
 voice_failed() {   # voice_failed <fetch_model's code>: the only model asked for didn't arrive
     case $1 in
         2) VOICE_PROBLEM="VOICE TYPING IS OFF: its speech model failed its check after downloading and was deleted. Everything else works. Run the installer again to fetch it." ;;
-        *) VOICE_PROBLEM="VOICE TYPING IS OFF: its speech model couldn't be downloaded (is the headset online?). Everything else works. Run the installer again: it carries on from where the download stopped." ;;
+        *) VOICE_PROBLEM="VOICE TYPING IS OFF: its speech model couldn't be downloaded. Everything else works. Run the installer again: it carries on from where the download stopped." ;;
     esac
 }
 if { [ "$WANT" = both ] || [ "$WANT" = base ]; } && ! $HAVE_BASE; then
@@ -778,7 +776,7 @@ idle_check() {   # idle_check [again: from the last window's list, ask whichever
         [ "$(head -n 1 "$IDLE_ANSWER_FILE" 2>/dev/null)" = keep ] && { IDLE_MSG="$name is on (you chose to leave it on)."; return; }
     fi
     if [ ! -x "$VRCMD" ] || ! pgrep -x vrserver >/dev/null; then
-        IDLE_MSG="$name is $now. SteamVR isn't running, so it can't be changed from here."; return
+        IDLE_MSG="$name is $now. Couldn't reach SteamVR, so it can't be changed from here."; return
     fi
     [ "$now" = off ] && { to=on; flag=true; }
     if ! idle_ask "$to"; then
@@ -820,7 +818,7 @@ if [ -n "$ONLY" ]; then
         if [ -z "$APPNUM" ]; then
             DONE_MSG="Nightfall's Steam library entry wasn't found, so its resolution can't be set from here. You can set it in SteamVR's settings."
         elif [ ! -x "$VRCMD" ] || ! pgrep -x vrserver >/dev/null; then
-            DONE_MSG="SteamVR isn't running, so its settings can't be changed now. Nothing changed."
+            DONE_MSG="Couldn't reach SteamVR, so nothing was changed."
         else
             set_resolution
             DONE_MSG="SteamVR settings for Nightfall:
@@ -1000,7 +998,7 @@ PY
         VR_MSG="SteamVR settings for Nightfall:
 $VR_PARTS"
     else
-        VR_MSG="SteamVR wasn't running, so its settings for Nightfall were left as they are. Run this installer again with SteamVR up to set them."
+        VR_MSG="Couldn't reach SteamVR, so its settings for Nightfall were left as they are."
     fi
     echo "$VR_MSG"
     echo "Launch \"$NAME\" from your Steam library in the headset (under Non-Steam games)."
@@ -1017,20 +1015,18 @@ Its picture may only show there after the headset's next restart."
 elif [ "$STEAM_ADD" = waiting ]; then
     echo "Handed to Steam, which hasn't written it down yet."
     STEAM_MSG="Nightfall was handed to Steam, but Steam hasn't confirmed it yet. Restart the
-headset, wait until Steam is ready, then run install.sh again to finish."
+headset, then run install.sh again to finish."
 else
     echo "Could not reach Steam to add the shortcut: $APPID"
-    STEAM_MSG="Couldn't reach Steam to add the library shortcut. Make sure Steam is running, then run the installer again."
-    echo "Make sure Steam is running, then run this installer again."
+    STEAM_MSG="Couldn't reach Steam to add the library shortcut. Restart the headset, then run the installer again."
+    echo "Restart the headset, then run this installer again."
 fi
 echo "log: $LOG"
 
 # Tell the user it's done (the installer is usually started by double-click,
 # with no terminal to read).
 # What the PC needs, for someone installing for the first time.
-PC_MSG="On your PC, have a streaming host running: Sunshine, or its variants Apollo or Vibepollo.
-
-Nightfall Frame Meteor on the PC is optional but highly recommended. It adds: AI 3D made on the PC, the headset's microphone and Stream Connection over the wireless adapter. It also includes its own streaming host, a build of Vibepollo made to work with Meteor and Nightfall."
+PC_MSG="On your PC, run Nightfall Frame Meteor (recommended) or another streaming host: Sunshine, Apollo or Vibepollo. Meteor has its own streaming host and adds AI 3D made on the PC, the headset's microphone, Stream Connection over the wireless adapter, and more."
 SUMMARY="${VOICE_PROBLEM:+$VOICE_PROBLEM
 
 }Nightfall (Unofficial Steam Frame Port), build $BUILD, is installed.
@@ -1069,10 +1065,10 @@ LAST_TEXT="${VOICE_PROBLEM:+$VOICE_PROBLEM
 }Nightfall (Unofficial Steam Frame Port), build $BUILD, is installed.
 $STEAM_MSG
 
-On your PC, have a streaming host running: Sunshine, Apollo or Vibepollo.
-Nightfall Frame Meteor on the PC is optional but highly recommended. It adds:
+On your PC, run Nightfall Frame Meteor (recommended) or another streaming
+host: Sunshine, Apollo or Vibepollo. Meteor has its own streaming host and adds
 AI 3D made on the PC, the headset's microphone, Stream Connection over the
-wireless adapter, and more. It also includes its own streaming host.
+wireless adapter, and more.
 
 To change an answer, choose it and press OK."
 last_window() {

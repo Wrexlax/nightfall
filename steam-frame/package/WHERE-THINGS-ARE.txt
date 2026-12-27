@@ -1,7 +1,8 @@
 Nightfall for Steam Frame - where it keeps its files
 
 Everything is inside your home folder on the headset (~ below; on the Frame
-that is /home/steamos). Nothing is installed system-wide.
+that is /home/steamos). Nothing is installed system-wide, except one
+small Wi-Fi permission file if you allow it (listed below).
 
 To get to these places without typing the paths, open the "Folders" folder
 beside this file in the file manager: it has a shortcut to each of them
@@ -10,7 +11,7 @@ beside this file in the file manager: it has a shortcut to each of them
 THE APP
   ~/Games/NightfallFrame/
       The program, its launcher (nightfall.sh), the installer and
-      uninstaller, the licences and this file. About 250 MB, including
+      uninstaller, the licenses and this file. About 250 MB, including
       the depth models.
   ~/Games/NightfallFrame/depth_models/
       The depth models for AI 3D made on the headset itself (about 74 MB
@@ -49,14 +50,12 @@ VOICE TYPING (the speech models)
 
 YOUR SETTINGS AND PAIRINGS
   ~/.local/share/NightfallFrame/
-      (Older builds: ~/.local/share/godot/app_userdata/Nightfall/, which
-      the original Nightfall's Steam Frame build uses as well. Your settings
-      were copied from there once; that folder is left as it was.)
       app_state.cfg            your settings
       host_state.cfg           stream settings and screen layouts, per PC
       last_connection.cfg      the PC you used last
       button_bindings.cfg, button_profiles.cfg
                                your buttons and saved profiles
+      custom_macros.cfg        your Custom Shortcuts
       monitor_presets_custom.json
                                screen layouts you saved
       addons/nightfall-stream/config.ini (and clientkey.pem beside it)
@@ -73,9 +72,10 @@ YOUR SETTINGS AND PAIRINGS
 
 LOGS
   Written only while Advanced Settings > About > Logging is On (off on a
-  new install; see README.txt). With it off, the one thing kept is
-  ~/Games/NightfallFrame/logs/last-run.txt: when the last run began, when
-  it ended and its exit code.
+  new install; see README.txt). With it off, no log of a run is kept.
+  Small status files stay in ~/Games/NightfallFrame/logs/, such as
+  last-run.txt (when the last run began, when it ended and its exit code)
+  and dashboard-icon.log (the dashboard icon's helper).
   ~/Downloads/Nightfall-logs/
       The copy to attach to a message or post when asking for help. It is
       cleaned for sharing while it is written: network addresses, device
@@ -89,6 +89,9 @@ LOGS
       send the file yourself.
   ~/Games/nightfall-install.log
       What the installer did the last time it ran.
+  ~/Games/nightfall-speech-change.log, nightfall-icon-change.log,
+  nightfall-idle-change.log
+      What changed the last time you changed one of the installer's answers.
   ~/.cache/nightfall-installer/
       A copy of the desktop's KDE settings the installer's windows use
       (with the icons on their buttons left off). Nothing else.
@@ -96,9 +99,9 @@ LOGS
 OUTSIDE NIGHTFALL'S OWN FOLDERS
   SteamVR's settings (~/.config/openvr/config/steamvr.vrsettings)
       The installer adds video settings for Nightfall alone (resolution,
-      refresh rate, motion smoothing off). You can change them in
-      SteamVR's per-application video settings. They stay after an
-      uninstall and do nothing without the app.
+      refresh rate, motion smoothing off, frame throttling off). You can
+      change them in SteamVR's per-application video settings. They stay
+      after an uninstall and do nothing without the app.
       If you said yes when it asked, the installer also turned off "Pause
       VR when headset is idle", which is for all of SteamVR. With it on, the
       picture goes black whenever the headset's sensor thinks you've taken

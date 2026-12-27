@@ -80,25 +80,33 @@ run_admin() {   # run_admin add|remove
 }
 PKEXEC_ERR=""
 WHAT="Wi-Fi power saving: with it on, the headset's Wi-Fi can stop working for
-a minute or more right after a stream ends. Nightfall switches it off while it
-runs and back on when it closes.
+a minute or more right after a stream ends. To prevent this, Nightfall switches
+it off while it runs and back on when it closes.
 
-On this headset sudo has a password, so Nightfall needs your permission for
-that. SteamOS will ask for your password once, in its own window, to add one
-file ($RULE_FILE) with one line that allows only:
+This is optional. It uses sudo to run one command for that, and on this headset
+sudo has a password, so Nightfall needs your permission. SteamOS will ask for
+your password once, in its own window, to add one file
+($RULE_FILE) with one line that allows only:
   iw dev wlan0 set power_save on
   iw dev wlan0 set power_save off
 Nightfall never sees your password. You can remove the permission any time
-with wifi-power-permission.sh in Nightfall's folder, or when uninstalling."
+with wifi-power-permission.sh in Nightfall's folder, or when uninstalling.
+
+If you prefer not to use sudo, choose Not now and turn it off yourself in
+Steam's settings: under Wi-Fi, switch off \"Enable Wi-Fi Power Management\"."
 
 WHAT_FREE="Wi-Fi power saving: with it on, the headset's Wi-Fi can stop working for
 a minute or more right after a stream ends, so connecting again may fail.
 
 May Nightfall switch it off while it runs, and back on when it closes?
 
-It uses one administrator command for that (iw dev wlan0 set power_save), which
-needs no password on this headset. You can change your answer any time in
-Nightfall: Advanced Settings > Wi-Fi Power Saving."
+This is optional. It uses sudo to run one command for that (iw dev wlan0 set
+power_save), which needs no password on this headset. If you prefer not to use
+sudo, choose No and turn it off yourself in Steam's settings: under Wi-Fi,
+switch off \"Enable Wi-Fi Power Management\".
+
+You can change your answer any time in Nightfall: Advanced Settings >
+Performance > Wi-Fi Power Saving."
 answer() { head -n 1 "$ANSWER_FILE" 2>/dev/null; }
 
 # Nightfall's menu: result 3 when the permission is missing.

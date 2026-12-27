@@ -66,9 +66,8 @@ nothing. Background Safeguard shows landscape backgrounds such as Artemis
 as black at 120 and 144 Hz unless you turn it off (in Advanced Settings >
 Performance, click Performance Safeguards to reveal the menu beneath it).
 * **Copy and paste with the SteamVR desktop** works only while that
-desktop is open when the copy is made, as with the original's clipboard
-sharing. The desktop's clipboard tool (KDE's Klipper) keeps its own
-history of what was copied. It's best not to copy passwords this way.
+desktop is open when the copy is made. The desktop's clipboard tool (KDE's
+Klipper) keeps its own history of what was copied. It's best not to copy passwords this way.
 * **The picture can blink to black** when SteamVR's "Pause VR when headset is
 idle" is on and the headset's sensor briefly thinks it was taken off. The
 installer offers to turn that setting off.

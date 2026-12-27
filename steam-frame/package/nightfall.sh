@@ -85,25 +85,8 @@ if [ -x "$HERE/overlay/nightfall-overlay" ] && [ -f "$ICON_SERVICE" ]; then
         ( sleep 5; bash "$ICON_SERVICE" off >/dev/null 2>&1 ) &
     fi
 fi
-# Nightfall's settings folder: this port's own (override.cfg says why); older
-# builds used the one the original Nightfall's Steam Frame build uses too. The first start after updating carries the
-# earlier settings over, once, and only if this port wrote them: its own
-# options all begin with "frame_", and the original's build writes none. The
-# old folder is left as it is.
+# Nightfall's settings folder: this port's own (override.cfg says why).
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}/NightfallFrame"
-OLD_DATA="${XDG_DATA_HOME:-$HOME/.local/share}/godot/app_userdata/Nightfall"
-CARRIED=""
-if [ ! -e "$DATA" ] && [ -f "$OLD_DATA/app_state.cfg" ] && grep -q '^frame_' "$OLD_DATA/app_state.cfg"; then
-    rm -rf "$DATA.partial"
-    if mkdir -p "$DATA.partial" && cp -a "$OLD_DATA/." "$DATA.partial/" \
-            && rm -rf "$DATA.partial/logs" "$DATA.partial/shader_cache" "$DATA.partial/vulkan" \
-            && mv "$DATA.partial" "$DATA"; then
-        CARRIED="settings carried over from $OLD_DATA"
-    else
-        rm -rf "$DATA.partial"
-        CARRIED="could not carry the settings over from $OLD_DATA; starting with new ones"
-    fi
-fi
 # Godot's own log copies, written there by builds before Godot's file
 # logging was turned off (override.cfg): removed, so Logging Off keeps
 # nothing of a run.
@@ -228,6 +211,7 @@ esac
 WIFI_IF=wlan0
 WIFI_PS_HOW=""
 WIFI_PS_NOTE=""
+WIFI_PS_WAS_OFF=""   # yes: power saving was off before Nightfall started
 wifi_ps() { iw dev "$WIFI_IF" get power_save 2>/dev/null | awk '{print $3}'; }
 wifi_ps_set() {   # wifi_ps_set on|off <how: n|plain>
     if [ "$2" = n ]; then
@@ -238,19 +222,16 @@ wifi_ps_set() {   # wifi_ps_set on|off <how: n|plain>
 }
 wifi_power_off() {
     export NIGHTFALL_WIFI_POWER=unknown
-    # For Nightfall's own root command (taking an out-of-reach adapter off the
-    # adapter network, see main.gd _adapter_drop): plain sudo where no password
-    # is set, sudo -n (a permission rule) where one is.
-    case "$(passwd -S 2>/dev/null | awk '{print $2}')" in
-        P|PS|L|LK) export NIGHTFALL_SUDO_HOW=n ;;
-        *) export NIGHTFALL_SUDO_HOW=plain ;;
-    esac
     if ! command -v iw >/dev/null 2>&1; then
         WIFI_PS_NOTE="iw not found; Wi-Fi power saving left as it is"; return
     fi
     local was how; was="$(wifi_ps)"
     if [ "$was" != on ]; then
+        WIFI_PS_WAS_OFF=yes
         NIGHTFALL_WIFI_POWER=already_off
+        # With a "no" to switching it, Nightfall leaves it alone even if it
+        # comes back on during the run (already_off would switch it off again).
+        [ "$(head -n 1 "$HERE/wifi-power-answer" 2>/dev/null)" = no ] && NIGHTFALL_WIFI_POWER=declined
         WIFI_PS_NOTE="Wi-Fi power saving was already ${was:-unknown (no $WIFI_IF)}; left as it is"; return
     fi
     # Which sudo first, from the password state (any user can read their own
@@ -262,7 +243,7 @@ wifi_power_off() {
     # The answer from the installer or the menu (no answer: as yes).
     if [ "$(head -n 1 "$HERE/wifi-power-answer" 2>/dev/null)" = no ]; then
         NIGHTFALL_WIFI_POWER=declined
-        WIFI_PS_NOTE="Wi-Fi power saving is on and left alone, as chosen (Advanced Settings > Wi-Fi Power Saving). Connecting right after a stream ends may fail for a minute or two"; return
+        WIFI_PS_NOTE="Wi-Fi power saving is on and left alone, as chosen (Advanced Settings > Performance > Wi-Fi Power Saving). Connecting right after a stream ends may fail for a minute or two"; return
     fi
     local hows="n plain"
     case "$(passwd -S 2>/dev/null | awk '{print $2}')" in
@@ -290,7 +271,7 @@ wifi_power_back() {
     # Off before Nightfall started (Steam's own switch for it, which shows the
     # chip's state): it stays off, even if Nightfall had to switch it off again
     # after a move to another Wi-Fi node had switched it on.
-    if [ "${NIGHTFALL_WIFI_POWER:-}" = already_off ]; then
+    if [ "$WIFI_PS_WAS_OFF" = yes ]; then
         echo "[WIFI-POWER] $(date +%T) Nightfall closed: Wi-Fi power saving was off before it started; left as it is (now: $(wifi_ps))"
         return 0
     fi
@@ -303,7 +284,7 @@ run_nightfall() {
     echo "XR_RUNTIME_JSON=${XR_RUNTIME_JSON:-default}"
     echo "[LAUNCH] $LAUNCH_NOTE"
     echo "[WIFI-POWER] $(date +%T) $WIFI_PS_NOTE"
-    echo "[SETTINGS] folder $DATA${CARRIED:+ ($CARRIED)}"
+    echo "[SETTINGS] folder $DATA"
     echo "[DRIVER] $DRAW_MODE ($SETTINGS_READ); switches file $TU_DEBUG_FILE (SteamVR's: ${STEAM_TU_DEBUG_FILE:-none}); SteamVR's own setting TU_AUTOTUNE_FLAGS=${TU_AUTOTUNE_FLAGS:-(none)}"
     ./Nightfall.arm64 --xr-mode on --audio-driver Dummy --verbose "$@" &
     NF_PID=$!

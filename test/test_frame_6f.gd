@@ -66,8 +66,8 @@ func _foveation() -> void:
 	var launcher := FileAccess.get_file_as_string("res://steam-frame/package/nightfall.sh")
 	assert(launcher.contains("^frame_foveation="))
 	# 8u: the settings are in this port's own folder. The launcher reads the
-	# file where override.cfg has Godot keep it, and carries the earlier
-	# folder's settings over only when they are this port's.
+	# file where override.cfg has Godot keep it, and none of the scripts goes
+	# near the folder the original Nightfall uses.
 	var override := ConfigFile.new()
 	assert(override.load("res://steam-frame/package/override.cfg") == OK)
 	assert(override.get_value("application", "config/use_custom_user_dir") == true)
@@ -75,7 +75,9 @@ func _foveation() -> void:
 	assert(folder == "NightfallFrame")
 	assert(launcher.contains("DATA=\"${XDG_DATA_HOME:-$HOME/.local/share}/%s\"" % folder))
 	assert(launcher.contains("CFG=\"$DATA/app_state.cfg\""))
-	assert(launcher.contains("grep -q '^frame_' \"$OLD_DATA/app_state.cfg\""))
+	for script in ["nightfall.sh", "install.sh", "uninstall.sh"]:
+		var text := FileAccess.get_file_as_string("res://steam-frame/package/" + script)
+		assert(text != "" and not text.contains("app_userdata"))
 	assert(FileAccess.get_file_as_string("res://steam-frame/package/uninstall.sh").contains("/%s\"" % folder))
 
 # 6g: voice typing can use a larger speech model when it is installed.

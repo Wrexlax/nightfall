@@ -78,16 +78,16 @@ Both downloads are on the
    changes. If SteamVR is running on the PC, Setup asks you to close it. The
    choices that come ticked are fine. The larger 3D depth model comes ticked if
    your NVIDIA card can run it (RTX, or GTX 16). You can untick it: it is about
-   500 MB more, and the PC makes 3D without it. PC VR games are for Quest only.
-   Optionally tick **Run Meteor as administrator** if you want to be able to
-   control sensitive windows, like Task Manager, from inside your headset. Leave
+   500 MB more, and the PC makes 3D without it. Leave **Set up PC VR
+   games** unticked; it is for Quest only. Optionally tick **Run Meteor as
+   administrator** if you want to be able to control sensitive windows, like
+   Task Manager, from inside your headset. Leave
    **Launch Nightfall Frame Meteor** ticked on the last page. Meteor's icon
    appears near the clock. **Start with my computer** in its menu decides
    whether it starts by itself.
 2. **On the Frame:** switch to the SteamOS desktop, download
-   `NightfallFrame-….tar.gz` and unpack it in Downloads. With Steam and SteamVR
-   running and the headset online, open the folder, double-click `install.sh`
-   and choose **Launch**.
+   `NightfallFrame-….tar.gz` and unpack it in Downloads. Open the folder,
+   double-click `install.sh` and choose **Launch**.
 3. **Answer the installer's questions.** It asks about Nightfall's icon in
    SteamVR's dashboard taskbar, the language you will speak and which speech
    models to download (Small only, 466 MB, comes chosen; or both, Base only or
@@ -96,7 +96,7 @@ Both downloads are on the
    Turning that last one off is recommended
    ([why](#if-the-picture-blinks-to-black)). On the last page leave **Done**
    chosen and press **OK**.
-4. **In the headset**, start **Nightfall (Unofficial Port)** from your library
+4. Start **Nightfall (Unofficial Port)** from your library
    (under Non-Steam). Choose **Select Server**, then **Scan Network**, then
    your PC in the list.
 5. **Pair:** Nightfall shows a four-digit PIN, and a window on the PC shows
@@ -156,7 +156,7 @@ Neither comes with Meteor, and Nightfall works without them.
 - **3D:** AI 3D is on by default. On its tab, **Runs On** chooses whether the
   PC or the headset makes the 3D, and **Quality** how detailed it is.
 - **Colors:** the picker for the cursor, beam, controllers and glow is under
-  Advanced Settings (the gear) > Controllers & Cursor.
+  Advanced Settings (the gear) > Colors.
 
 ### Which settings to start with
 
@@ -174,13 +174,14 @@ three, your choice stays.
 
 These held their frame rate in this port's own tests, on one headset and one
 PC. The figures are in [Measurements](steam-frame/NUMBERS.md). Streams up to
-4K may work but need more testing. At 120 and 144 Hz, landscape backgrounds
-such as Artemis show as black so the frame rate holds (Background Safeguard).
+4K may work but need more testing. With AI 3D on, 4K is sent as 1440p unless
+3D Mode is Standard. At 120 and 144 Hz, landscape backgrounds such as Artemis
+show as black so the frame rate holds (Background Safeguard).
 
 ## Wi-Fi and your network
 
 The signal icon beside the gear opens the Connection page, with the signal,
-the frames lost and late, and the settings below.
+the frames lost and late, and most of the settings below.
 
 - **Stream Connection.** With the Frame's wireless adapter plugged into the
   PC, and this port's Meteor, the stream can use both links.
@@ -189,14 +190,14 @@ the frames lost and late, and the settings below.
   - **Adapter first** leaves your Wi-Fi free and brings it in only when the
     adapter falters.
   - **Wi-Fi only** doesn't use the adapter.
-- **Wi-Fi Power Saving.** With power saving on, the headset's Wi-Fi could stop
-  working for a minute or more after a stream ended, so connecting again
-  failed. Nightfall can switch it off while it runs and back on when it
-  closes. The installer asks first. This is the one thing Nightfall uses
-  `sudo` for: the command `iw dev wlan0 set power_save off`, and `on` again
-  afterwards. If your SteamOS has a sudo password, SteamOS asks for it once
-  and adds a permission for those two commands only; the uninstaller offers to
-  remove it.
+- **Wi-Fi Power Saving** (Advanced Settings > Performance). With power saving
+  on, the headset's Wi-Fi could stop working for a minute or more after a
+  stream ended, so connecting again failed. Nightfall can switch power saving
+  off while it runs and back on when it closes. The installer asks first. This
+  is the one thing Nightfall uses `sudo` for: the command
+  `iw dev wlan0 set power_save off`, and `on` again afterwards. If your SteamOS
+  has a sudo password, SteamOS asks for it once and adds a permission for those
+  two commands only; the uninstaller offers to remove it.
 - **Mesh Wi-Fi.** As it comes (**Switch Nodes: Default**), Nightfall leaves
   Wi-Fi scans and changing nodes to SteamOS. The other choices keep the headset
   from scanning during a stream, because a wide scan can stop the picture for a
@@ -220,9 +221,8 @@ the frames lost and late, and the settings below.
 | --- | --- |
 | **Installing** | |
 | Double-clicking `install.sh` does nothing | Open Konsole and type `bash ~/Downloads/NightfallFrame/install.sh` (or wherever you unpacked it). |
-| The installer says it couldn't reach Steam | Start Steam on the headset, wait until it is ready, and run `install.sh` again. Nightfall's files are already in place; only the library entry is missing. |
-| The installer says Steam hasn't confirmed it yet | Restart the headset, wait until Steam is ready, and run `install.sh` once more. |
-| The installer says SteamVR wasn't running | Run `install.sh` again with SteamVR running. It then sets the resolution, 72 Hz and Motion Smoothing for Nightfall. |
+| The installer says it couldn't reach Steam | Restart the headset, then run it again. Nightfall's files are already in place; only the library entry is missing. |
+| The installer says Steam hasn't confirmed it yet | Restart the headset, then run it again. |
 | The installer says Nightfall is running | Exit Nightfall from its menu, then run it again. |
 | **Connecting** | |
 | Scan Network doesn't find the PC | Press **+**, type the PC's IPv4 address and choose **Pair**. If Meteor's menu says the firewall is blocking the headset, choose **Allow the headset through the firewall...**. |
@@ -359,8 +359,10 @@ software under the GNU General Public License, version 3. The Artemis pictures
 are the exception: [non-commercial use only](#artemis). The original
 project's README is kept as [README-original.md](README-original.md).
 Meteor's Setup includes tB0nE's build of
-[Vibepollo](https://github.com/tB0nE/Vibepollo) as its streaming host, with one
-later change of tB0nE's added; `Vibepollo-CHANGES.txt` beside it says which.
+[Vibepollo](https://github.com/tB0nE/Vibepollo), which is made by
+[Nonary](https://github.com/Nonary/Vibepollo), as its streaming host, with one
+later change of tB0nE's added. `Vibepollo-CHANGES.txt`, in Meteor's folder under
+`share\doc\nightfall-meteor\runtime`, says which.
 
 This port is not affiliated with or endorsed by Valve. Steam, SteamVR and
 Steam Frame are trademarks of Valve Corporation.

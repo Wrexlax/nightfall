@@ -23,8 +23,9 @@ the headset showed, second by second:
 * Passthrough was off in all of these.
 * Nightfall starts at **72 fps**, the lightest on the battery and the
 coolest. **FPS** is on the Stream tab.
-* For **144**, use a 1080p stream. 1440p is 2560x1440; larger streams, up
-to 4K, may work but need more testing.
+* For **144**, use a 1080p stream. Larger streams, up to 4K, may work but
+need more testing. With AI 3D on, 4K is sent as 1440p (2560x1440) unless 3D
+Mode is Standard.
 * Now and then a launch at 144 Hz shows every frame twice (see [Known limits](KNOWN-LIMITS.md)); two such launches are left out of the table.
 * If the picture turns choppy all at once, SteamVR has probably halved the
 rate because the headset fell behind: lower FPS or Resolution one step,

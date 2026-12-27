@@ -53,7 +53,7 @@ As with tB0nE's Nightfall on Quest, Meteor also makes the headset's
 microphone a PC input, for voice chat,
 recording or Windows' voice typing (on Windows this needs VB-CABLE, see
 the [README](../README.md#two-free-extras-for-the-pc)), and it brings a streaming
-host of its own, so there is nothing else to install.
+host of its own, so you don't need to install another one.
 
 ### Already in Nightfall
 
@@ -231,10 +231,10 @@ when you move the screen.
 **Screen Distance** is how far away it starts, and **At Launch** chooses
 whether it appears in front of you or where you left it. It opens at the
 size you last gave it, with **Screen Size** or by dragging a corner.
-* **Colors and looks.** In Advanced Settings > Controllers & Cursor you can color
-the cursor, beam, controllers and glow with a color picker or a hex code.
-**Controller Finish**, **Cursor Size**,
-**Beam Opacity**, **Beam Style** and **Beam Length** are there too.
+* **Colors and looks.** In Advanced Settings > Colors you can color the cursor,
+beam, controllers and glow with a color picker or a hex code.
+**Controller Finish**, **Cursor Size**, **Beam Opacity**, **Beam Style** and
+**Beam Length** are just above, under Controllers & Cursor.
 * **Backgrounds.** Choose what's behind the screen on the Picture tab.
 * **Everything back to how it came:** Advanced Settings > General >
 **Reset Settings** (your paired PCs, button mappings and profiles,
@@ -300,8 +300,8 @@ and right instead.
 
 The menu and the keyboard move the same way.
 
-The triggers always left-click, so you can't lock yourself out of
-clicking. A grip is Chord or a right click, as you choose. Everything else
+Without the grip held, the triggers always left-click, so you can't lock
+yourself out of clicking. A grip is Chord or a right click, as you choose. Everything else
 can be changed in the Buttons tab, and Profiles > Default brings this
 layout back. In Game Controller mode the controllers
 are a gamepad for the PC instead.

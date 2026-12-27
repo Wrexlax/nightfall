@@ -37,12 +37,6 @@ main() {
     local installer_cache="$HOME/.cache/nightfall-installer"
     local models_dir="$HOME/.local/share/nightfall"
     local data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/NightfallFrame"
-    # Where older builds kept the settings. The original Nightfall's
-    # Steam Frame build uses this folder too, so it is only removed when the
-    # settings in it are this port's (its own options begin with "frame_").
-    local old_data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/godot/app_userdata/Nightfall"
-    local old_is_ours=false
-    grep -q '^frame_' "$old_data_dir/app_state.cfg" 2>/dev/null && old_is_ours=true
     local here
     here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 
@@ -65,7 +59,7 @@ You are asked about the speech models and your settings next." || { echo "nothin
 
 Choose No if you may install Nightfall again: they would have to be downloaded again." && models=true
         fi
-        if [ -d "$data_dir" ] || [ "$old_is_ours" = true ]; then
+        if [ -d "$data_dir" ]; then
             ask "Also remove your Nightfall settings, your button mappings and profiles, and your PC pairings?
 
 Choose No if you may install Nightfall again. With Yes, each PC has to be paired again and buttons you set up are gone." && settings=true
@@ -92,8 +86,7 @@ Choose No if you may install Nightfall again. With Yes, each PC has to be paired
             shortcut_msg="Removed from your Steam library."
         elif [ $rc = 3 ]; then
             shortcut_msg="Its Steam library entry is still there. Removing it from here needs Steam's
-debugging port, which didn't answer: Steam isn't running, or keeps the port
-closed. Remove the entry in Steam yourself: \"$name\" >
+debugging port, which didn't answer. Remove the entry in Steam yourself: \"$name\" >
 Manage > Remove non-Steam game from your library."
         else
             shortcut_msg="The Steam library entry could not be removed from here. In Steam: \"$name\" > Manage > Remove non-Steam game from your library."
@@ -109,18 +102,22 @@ Manage > Remove non-Steam game from your library."
         # Also stops and removes its user service.
         bash "$dest/overlay/icon-service.sh" off \
             && echo "the dashboard icon was taken out of SteamVR" \
-            || echo "the dashboard icon could not be taken out of SteamVR now (is SteamVR running?)"
+            || echo "the dashboard icon could not be taken out of SteamVR now. It is gone after the headset's next restart."
     elif [ "$dry" = false ] && [ -x "$dest/overlay/nightfall-overlay" ]; then
         pkill -x nightfall-overl 2>/dev/null
         timeout 10 "$dest/overlay/nightfall-overlay" --unregister >/dev/null 2>&1 \
             && echo "the dashboard icon was taken out of SteamVR" \
-            || echo "the dashboard icon could not be taken out of SteamVR now (is SteamVR running?)"
+            || echo "the dashboard icon could not be taken out of SteamVR now. It is gone after the headset's next restart."
     fi
     local steam_id=""
     steam_id="$(head -n 1 "$dest/.steam_entry" 2>/dev/null | tr -cd '0-9')"
     [ "$dry" = false ] && [ -n "$steam_id" ] && [ -f "$dest/steam_add.py" ] && python3 -I "$dest/steam_add.py" unart "$dest" "$steam_id"
     remove "$dest" "$dry"
     remove "$install_log" "$dry"
+    # Written when one of the installer's answers was changed afterwards.
+    remove "$HOME/Games/nightfall-speech-change.log" "$dry"
+    remove "$HOME/Games/nightfall-icon-change.log" "$dry"
+    remove "$HOME/Games/nightfall-idle-change.log" "$dry"
     remove "$shared_logs" "$dry"
     remove "$installer_cache" "$dry"
     local kept=""
@@ -132,7 +129,6 @@ Manage > Remove non-Steam game from your library."
     fi
     if [ "$settings" = true ]; then
         remove "$data_dir" "$dry"
-        [ "$old_is_ours" = true ] && remove "$old_data_dir" "$dry"
     elif [ -d "$data_dir" ]; then
         kept="$kept
   - settings and pairings: $data_dir"

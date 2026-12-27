@@ -1,6 +1,6 @@
 # Nightfall for Steam Frame: change log
 
-What changed in each release of this unofficial port of tB0nE's [Nightfall](https://github.com/tB0nE/nightfall), newest first. Both releases are built on Nightfall 0.9.0. The [README](../README.md) has the details of each feature.
+What changed in each release of this unofficial port of tB0nE's [Nightfall](https://github.com/tB0nE/nightfall), newest first. Both releases are built on Nightfall 0.9.0. [Features](FEATURES.md) has the details of each feature.
 
 ## 0.9.0-port.1
 
@@ -56,14 +56,14 @@ The first full release of this port, after early release 1.
 - **A small helper program for SteamVR:** it runs beside Nightfall for the "SteamVR" background and to notice when Room View is open, and closes when Nightfall does. If you turn on Dashboard Icon, it also keeps the icon on the dashboard bar while Nightfall is closed.
 - **Back to Desktop** on the connection screen.
 - **Exit asks for a confirmation click in Nightfall's menu.**
-- **Advanced Settings in clearer groups:** Screen, Screen Position, Menu & Keyboard Position, Controllers & Cursor, Game Mode, Performance, Voice & Microphone, Connection, General and About. Under Performance, Legacy Options holds Flat Screen, Render Resolution, Background Resolution, Curved Filter and Foveation, which matter only where Nightfall draws a screen or the background in its own 3D scene (for example SteamVR older than 2.19). It reads Disabled unless set to Shown Below; while it is hidden, those settings act as their defaults and your choices are kept.
+- **Advanced Settings in clearer groups:** Screen, Screen Position, Menu & Keyboard Position, Controllers & Cursor, Colors, Game Mode, Performance, Voice & Microphone, Connection, General and About. Under Performance, Legacy Options holds Flat Screen, Render Resolution, Background Resolution, Curved Filter and Foveation, which matter only where Nightfall draws a screen or the background in its own 3D scene (for example SteamVR older than 2.19). It reads Disabled unless set to Shown Below; while it is hidden, those settings act as their defaults and your choices are kept.
 - Menu text for the new options in all 20 of this port's languages.
 - **Source Code** link under Advanced Settings > About.
 
 #### Connection and Wi-Fi
 
 - **A Connection page**, opened from the signal icon in the menu: which PC and which link carry the stream, how strong and fast Wi-Fi and the adapter are, the network delay, and how many frames were lost or late in the last minute. The words for the signal, from strong to weak, follow what VR streaming needs.
-- **Wi-Fi Power Saving** (Advanced Settings > Performance). With power saving on, the headset's Wi-Fi could stop working for a minute or more after a stream ended, so connecting again failed. Nightfall can switch it off while Nightfall runs and back on when it closes. It uses sudo for that one command, and the installer asks first. If you prefer, you can also turn this off system-wide on your own in Steam's settings: under Wi-Fi, switch off "Enable Wi-Fi Power Management".
+- **Wi-Fi Power Saving** (Advanced Settings > Performance). With power saving on, the headset's Wi-Fi could stop working for a minute or more after a stream ended, so connecting again failed. Nightfall can switch power saving off while Nightfall runs and back on when it closes. It uses sudo for that one command, and the installer asks first. If you prefer, you can also turn this off system-wide on your own in Steam's settings: under Wi-Fi, switch off "Enable Wi-Fi Power Management".
 - **Find Stronger Node** and **Switch Nodes** on the Connection page, for homes with mesh Wi-Fi. "Default" mode leaves wide scans and nodes to SteamOS. "No Wide Scans" mode prevents SteamOS from doing wide scans during a stream, if you find those interrupt your stream. Also added a few signal ranges, "When Fair," "When Weak," or "When Very Weak": when the signal drops that far, Nightfall does a narrow scan, and if that hasn't returned a stronger signal, Nightfall releases the hold and asks SteamOS for a wide scan and to move to the stronger node.
 - **If Wi-Fi drops,** Nightfall asks SteamOS to connect again to the network the stream was using, up to three times.
 - **Wake PC** works on the Frame: the PC's network card address is saved when Nightfall connects to a paired PC. You will need to enable your PC to accept magic packets (Wake-on-LAN) separately.
@@ -144,10 +144,11 @@ The first full release of this port, after early release 1.
 - After the menu's language was changed, the first press of Voice Commands didn't open its list.
 - **The PC could refuse to start the stream** when its app list held a leftover entry for Desktop, from a time when another device was streaming. Nightfall kept choosing that entry; now it leaves it out.
 - In Portuguese, Russian and Ukrainian, a few long button names made the menu wider than its window.
+- **The uninstaller only touches this port's own settings.** Early release 1's also looked in the original Nightfall's settings folder for settings left by this port's first builds, and could remove the original's settings by mistake.
 
 ### Security and privacy
 
-- **With Logging off, nothing is logged**, the engine's own log included.
+- **With Logging off, Nightfall keeps no log of a run**, the engine's own log included. Only small status files stay, such as when the last run began and ended.
 - **The log copy made for sharing hides more names:** those of your Wi-Fi networks, and of Bluetooth and audio devices, are replaced with short tags.
 - The optional audio snapshot (Logging on) no longer records the title of what is playing, and uninstalling also removes the installer's saved desktop settings.
 - Copied text is never logged; the clipboard log lines give sizes only.

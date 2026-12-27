@@ -543,7 +543,7 @@ func _initialize() -> void:
 	assert(sh101.contains('progress_start "Finishing the install.') and sh101.contains("    progress_stop   # one window at a time"))
 	# That window's bar only shows the installer is busy; it sat at 30 or 60.
 	assert(sh101.count('Finishing the install. Please wait." 0') == 3 and not sh101.contains("carries on by itself") and not sh101.contains("progress_set 30") and not sh101.contains("progress_set 60") and sh101.contains('--progressbar "$1" "${2:-100}"'))
-	assert(sh101.contains("Nightfall Frame Meteor on the PC is optional but highly recommended. It adds:") and sh101.rfind("On your PC, have a streaming host running") > sh101.find("LAST_TEXT="))
+	assert(sh101.contains("On your PC, run Nightfall Frame Meteor (recommended) or another streaming") and sh101.rfind("On your PC, run Nightfall Frame Meteor") > sh101.find("LAST_TEXT="))
 	# Power monitor rails, heat slowdown line, fan, heat popup, Heat Warning switch.
 	var g102 := FramePowerWatch.group_rails({"vph": 14.8, "apc0": 1.0, "apc1": 1.5, "apc2": 0.6, "gfx": 2.4, "nsp1": 0.05, "nsp2": 0.05, "bob": 0.3})
 	assert(is_equal_approx(g102["total"], 14.8) and is_equal_approx(g102["cpu"], 3.1) and is_equal_approx(g102["gpu"], 2.4) and is_equal_approx(g102["ai"], 0.1))
