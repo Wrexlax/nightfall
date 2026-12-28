@@ -301,7 +301,7 @@ This port is other people's work put together and adapted. With thanks to:
   app.
 - **Takeya Saito**, for four pieces carried over from newer Nightfall
   versions: keeping Wi-Fi scans off the stream's radio, reconnecting when the
-  video stalls, following a display rate changed in SteamVR, and Screen Res.
+  video stalls, following a display rate changed in SteamVR, and Auto Screen Res.
 - [**Moonlight XR for Frame**](https://github.com/simplysanatori/moonlight-xr-steam-frame):
   the hardware video decoder and the script that adds Nightfall to your Steam
   library. Its source also showed how an app can change SteamVR's display rate.
