@@ -361,11 +361,9 @@ The source of both parts is at
 software under the GNU General Public License, version 3. The Artemis pictures
 are the exception: [non-commercial use only](#artemis). The original
 project's README is kept as [README-original.md](README-original.md).
-Meteor's Setup includes tB0nE's build of
-[Vibepollo](https://github.com/tB0nE/Vibepollo), which is made by
-[Nonary](https://github.com/Nonary/Vibepollo), as its streaming host, with one
-later change of tB0nE's added. `Vibepollo-CHANGES.txt`, in Meteor's folder under
-`share\doc\nightfall-meteor\runtime`, says which.
+Meteor's Setup includes tB0nE's build of [Vibepollo](https://github.com/tB0nE/Vibepollo), which is made by [Nonary](https://github.com/Nonary/Vibepollo), as its streaming host. It's the version from Nightfall Meteor 0.9.0, plus [a later change of tB0nE's](https://github.com/tB0nE/Vibepollo/commit/805235cf73ee37e5db334aba78b08a933ad84fbb) that allows Nightfall,
+through Meteor, to directly tell Vibepollo to show or hide the host PC's
+cursor in the stream.
 
 This port is not affiliated with or endorsed by Valve. Steam, SteamVR and
 Steam Frame are trademarks of Valve Corporation.
