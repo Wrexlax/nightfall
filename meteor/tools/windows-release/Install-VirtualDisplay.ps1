@@ -32,7 +32,91 @@ $sf35BrokerDir = Join-Path $env:ProgramFiles 'Nightfall Frame Meteor (virtual di
 $broker = Join-Path $brokerDir 'virtualdisplay_broker.exe'
 $brokerSvc = 'SunshineVirtualDisplayBroker'
 Write-Host "Virtual display driver directory: $driverDir"
+# Steam Frame port: Windows has room for one such service and driver, and
+# upstream's Nightfall Meteor and Vibepollo install the same ones. Whose the
+# service is, by the program it runs:
+#   none     not installed
+#   ours     runs from this install (or its folder up to 0.9.0-sf35)
+#   gone     the program it names isn't there any more: nobody's
+#   theirs   another program's
+#   unknown  its program can't be read
+# Another program's service and driver are used as they are: this script never
+# changes them, on install or uninstall.
+function Get-BrokerOwner {
+    $found = Get-CimInstance -ClassName Win32_Service -Filter "Name='$brokerSvc'" -ErrorAction SilentlyContinue
+    if (-not $found) {
+        if (Get-Service -Name $brokerSvc -ErrorAction SilentlyContinue) { return 'unknown' }
+        return 'none'
+    }
+    if ("$($found.PathName)".Trim() -notmatch '^(?:"([^"]+)"|(.+?\.exe))(?:\s|$)') { return 'unknown' }
+    $program = [Environment]::ExpandEnvironmentVariables("$($Matches[1])$($Matches[2])")
+    foreach ($folder in $brokerDir, $sf35BrokerDir) {
+        if ($program.StartsWith($folder + '\', [StringComparison]::OrdinalIgnoreCase)) { return 'ours' }
+    }
+    if ($program -notmatch '^[A-Za-z]:\\') { return 'unknown' }
+    try { if (Test-Path -LiteralPath $program -PathType Leaf -ErrorAction Stop) { return 'theirs' } } catch { return 'unknown' }
+    return 'gone'
+}
+# Points the service at a program, from its next start on; says whether Windows
+# took it. Windows PowerShell passes quotes inside an argument on only when they
+# are escaped: without that, sc.exe refuses the path.
+function Set-BrokerProgram([string]$program) {
+    sc.exe config $brokerSvc binPath= ('\"' + $program + '\" --service') | Out-Null
+    if ($LASTEXITCODE) { Write-Warning "$brokerSvc was not pointed at $program ($LASTEXITCODE)" }
+    return $LASTEXITCODE -eq 0
+}
+function Restart-Broker {
+    try {
+        Restart-Service -Name $brokerSvc -Force -ErrorAction Stop
+        (Get-Service -Name $brokerSvc).WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+        return $true
+    } catch {
+        Write-Warning "$brokerSvc did not start: $($_.Exception.Message)"
+        return $false
+    }
+}
+# Where upstream's Nightfall Meteor keeps its copy of the service's program.
+# There only while its virtual display driver is installed.
+$upstreamBroker = Join-Path $env:ProgramFiles 'Nightfall Meteor\virtualdisplay_broker.exe'
+$owner = Get-BrokerOwner
 if ($Uninstall) {
+    if ($owner -ne 'ours') {
+        Write-Host "The virtual display service isn't this Meteor's ($owner): left as it is."
+        if ($owner -ne 'unknown') {
+            Remove-Item -LiteralPath $brokerDir -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $sf35BrokerDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        exit 0
+    }
+    if (Test-Path -LiteralPath $upstreamBroker -PathType Leaf) {
+        # Upstream's Nightfall Meteor uses this service and driver too, and
+        # stays: the service goes on with upstream's program, the driver as it is.
+        # If that can't be done, it stays with ours, and our copy of the program stays.
+        Write-Host "Nightfall Meteor uses the virtual display too: handing the service to $upstreamBroker."
+        $handedOver = $false
+        if (Set-BrokerProgram $upstreamBroker) {
+            $handedOver = Restart-Broker
+            if (-not $handedOver) {
+                Set-BrokerProgram $broker | Out-Null
+                Restart-Broker | Out-Null
+            }
+        }
+        # The Vulkan layer registered from this install goes with its file.
+        foreach ($view in 'SOFTWARE', 'SOFTWARE\WOW6432Node') {
+            $layers = Get-Item -LiteralPath "HKLM:\$view\Khronos\Vulkan\ImplicitLayers" -ErrorAction SilentlyContinue
+            if (-not $layers) { continue }
+            foreach ($name in $layers.GetValueNames()) {
+                if ($name.StartsWith($installRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                    Remove-ItemProperty -LiteralPath $layers.PSPath -Name $name -ErrorAction SilentlyContinue
+                }
+            }
+        }
+        if ($handedOver) {
+            Remove-Item -LiteralPath $brokerDir -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $sf35BrokerDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        exit 0
+    }
     # Stop and delete the broker service before uninstalling the driver.
     $svc = Get-Service -Name $brokerSvc -ErrorAction SilentlyContinue
     if ($svc) {
@@ -44,6 +128,9 @@ if ($Uninstall) {
     Remove-Item -LiteralPath $brokerDir -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $sf35BrokerDir -Recurse -Force -ErrorAction SilentlyContinue
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $innerScript -Uninstall -InstallerBestEffort
+} elseif ($owner -in 'theirs', 'unknown') {
+    Write-Host "The virtual display service of another program is installed ($owner): used as it is."
+    exit 0
 } else {
     # The broker must exist BEFORE the inner installer runs: its health-check
     # ladder recycles the broker to revive the driver without a reboot, and its
@@ -71,19 +158,12 @@ if ($Uninstall) {
                 -Description "Manages Sunshine virtual display adapter for Vibepollo." | Out-Null
         } else {
             Write-Host "Pointing $brokerSvc at $broker..."
-            sc.exe config $brokerSvc binPath= $binPath | Out-Null
+            Set-BrokerProgram $broker | Out-Null
         }
         # Earlier builds ran the service from the install folder; the service no
         # longer points there, so the leftover copy can go.
         Remove-Item -LiteralPath (Join-Path $PSScriptRoot 'runtime\host\tools\virtualdisplay_broker.exe') -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $sf35BrokerDir -Recurse -Force -ErrorAction SilentlyContinue
-        # Up to 0.9.0-sf30 the service ran from Program Files\Nightfall Meteor.
-        # Its copy there goes too (not an install of Meteor in that folder).
-        $oldBrokerDir = Join-Path $env:ProgramFiles 'Nightfall Meteor'
-        if (-not (Test-Path -LiteralPath (Join-Path $oldBrokerDir 'nightfall-meteor.exe'))) {
-            Remove-Item -LiteralPath (Join-Path $oldBrokerDir 'virtualdisplay_broker.exe') -Force -ErrorAction SilentlyContinue
-            if (-not (Get-ChildItem -LiteralPath $oldBrokerDir -Force -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $oldBrokerDir -Force -ErrorAction SilentlyContinue }
-        }
         Write-Host "Starting $brokerSvc service..."
         try {
             Start-Service -Name $brokerSvc -ErrorAction Stop

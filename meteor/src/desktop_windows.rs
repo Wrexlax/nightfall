@@ -70,6 +70,14 @@ pub fn request_visible_tray_icon() {
 #[cfg(test)]
 mod visibility_tests {
     use super::*;
+    // Opens a window until someone answers it: run by hand, with another
+    // program's window in front.
+    #[test]
+    #[ignore]
+    fn asks_on_top() {
+        println!("answer {}", ask_on_top("Test window. It closes by itself.\n\nNothing is being paired.", "Nightfall window test A"));
+    }
+
     #[test]
     fn initializes_only_own_missing_visibility_and_preserves_user_choice() {
         use windows_sys::Win32::System::Registry::{RegDeleteTreeW,REG_DWORD};
@@ -142,17 +150,37 @@ pub fn show_pairing_window() {
 /// Asks in a window that stays on top. Some(true) for Yes, Some(false) for
 /// No, None if the window was closed some other way.
 fn ask_to_pair(pin: &str) -> Option<bool> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{IDNO, IDYES, MB_ICONQUESTION, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW};
-    let text = wide(&pairing_question(pin));
-    let title = wide(PAIRING_WINDOW_TITLE);
-    // SAFETY: both strings are NUL-terminated and outlive the call; no owner window.
-    let answer = unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_YESNO | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND) };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IDNO, IDYES};
+    let answer = ask_on_top(&pairing_question(pin), PAIRING_WINDOW_TITLE);
     if answer == IDYES {
         Some(true)
     } else if answer == IDNO {
         Some(false)
     } else {
         None
+    }
+}
+
+/// A Yes/No window that stays on top. MB_TOPMOST isn't enough: Windows ignores
+/// it while another program has the keyboard, and the window opened behind that
+/// program's. A window made as an always-on-top one is let through, and so are
+/// the windows it owns: that is all the unseen owner is for.
+fn ask_on_top(text: &str, title: &str) -> i32 {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, MB_ICONQUESTION, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    };
+    let (class, text, title) = (wide("STATIC"), wide(text), wide(title));
+    // SAFETY: the strings are NUL-terminated and outlive the calls. The owner
+    // belongs to this thread and is destroyed here; if it can't be made, null
+    // means no owner.
+    unsafe {
+        let owner = CreateWindowExW(
+            WS_EX_TOPMOST | WS_EX_TOOLWINDOW, class.as_ptr(), std::ptr::null(), WS_POPUP,
+            0, 0, 0, 0, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null(),
+        );
+        let answer = MessageBoxW(owner, text.as_ptr(), title.as_ptr(), MB_YESNO | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND);
+        if !owner.is_null() { DestroyWindow(owner); }
+        answer
     }
 }
 

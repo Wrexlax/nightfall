@@ -33,9 +33,6 @@
 ; Steam Frame port: the scheduled task that starts Meteor with administrator
 ; rights (the "runasadmin" task below).
 #define AdminTask "Nightfall Frame Meteor (administrator)"
-; This port's names up to 0.9.0-sf31 (the install ID and name are upstream's too).
-#define OldAppId "Nightfall.Meteor"
-#define OldName "Nightfall Meteor"
 #define NewName "Nightfall Frame Meteor"
 
 [Setup]
@@ -230,91 +227,11 @@ begin
     Result := ResultCode = 1;
 end;
 
-// Steam Frame port: up to 0.9.0-sf31 this port installed under upstream's
-// install ID and name ("Nightfall Meteor"): per user in AppData\Local\Programs,
-// and in sf31 in Program Files. Such an install (its version has "-sf") is
-// taken out first, by its own uninstaller, quietly: settings, key and
-// downloads in AppData stay (Meteor takes them over under its new folder
-// name), and its host settings and pairings are kept for the new folder.
-// Its virtual display and firewall scripts are removed before, so its
-// uninstaller leaves the driver and rules in place (this install sets them
-// up again). An install of upstream's own Meteor is left alone.
 var
-  OldHostConfig: String;
-  OldAutostart: Boolean;
   // Whether Meteor started with the computer before this Setup (ReadStartChoice):
   // 10 yes, 11 no, 0 nothing to go by. StartTask: the scheduled task said so.
   StartChoice: Integer;
   StartTask: Boolean;
-
-procedure TakeOutOldInstall(Root: Integer);
-var
-  Key, Version, Old, Uninstaller, Keep, Command, RunKey: String;
-  ResultCode, I: Integer;
-begin
-  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#OldAppId}_is1';
-  if not RegQueryStringValue(Root, Key, 'DisplayVersion', Version) then Exit;
-  if Pos('-sf', Version) = 0 then
-  begin
-    Log('Upstream''s Meteor ' + Version + ' is installed; left alone.');
-    Exit;
-  end;
-  if not RegQueryStringValue(Root, Key, 'InstallLocation', Old) then Old := '';
-  Old := RemoveBackslashUnlessRoot(Old);
-  if (Old <> '') and (CompareText(Old, ExpandConstant('{app}')) = 0) then Old := '';
-  RunKey := 'Software\Microsoft\Windows\CurrentVersion\Run';
-  if (Old <> '') and RegQueryStringValue(HKCU, RunKey, '{#OldName}', Command) and
-     (Pos(Lowercase(Old + '\'), Lowercase(Command)) > 0) then
-  begin
-    OldAutostart := True;
-    RegDeleteValue(HKCU, RunKey, '{#OldName}');
-  end;
-  if Old <> '' then
-  begin
-    DeleteFile(Old + '\Install-VirtualDisplay.ps1');
-    DeleteFile(Old + '\Firewall-Meteor.ps1');
-  end;
-  if RegQueryStringValue(Root, Key, 'UninstallString', Uninstaller) then
-  begin
-    Uninstaller := RemoveQuotes(Uninstaller);
-    if FileExists(Uninstaller) then
-    begin
-      Log('Taking out this port''s earlier install (' + Version + '): ' + Uninstaller);
-      Exec(Uninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-      // The uninstaller hands over to a copy of itself; wait for it to finish.
-      for I := 1 to 120 do
-      begin
-        if not FileExists(Uninstaller) then Break;
-        Sleep(500);
-      end;
-    end;
-  end;
-  RegDeleteKeyIncludingSubkeys(Root, Key);
-  if Old = '' then Exit;
-  if (OldHostConfig = '') and FileExists(Old + '\runtime\host\config\sunshine_state.json') then
-  begin
-    Keep := ExpandConstant('{tmp}\old-host-config');
-    Exec(ExpandConstant('{sys}\robocopy.exe'), '"' + Old + '\runtime\host\config" "' + Keep + '" /E /NFL /NDL /NJH /NJS /NP',
-      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    if DirExists(Keep) then OldHostConfig := Keep;
-  end;
-  if DirExists(Old) then
-    DelTree(Old, True, True, True);
-end;
-
-// An earlier install of this port that ran Meteor as administrator (its
-// run-as-administrator file): the same option starts ticked here, since a
-// new install ID means Setup doesn't remember the earlier choice.
-function OldInstallRanAsAdmin(Root: Integer): Boolean;
-var
-  Key, Version, Old: String;
-begin
-  Result := False;
-  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#OldAppId}_is1';
-  if not RegQueryStringValue(Root, Key, 'DisplayVersion', Version) or (Pos('-sf', Version) = 0) then Exit;
-  if not RegQueryStringValue(Root, Key, 'InstallLocation', Old) then Exit;
-  Result := FileExists(AddBackslash(Old) + 'run-as-administrator');
-end;
 
 // Whether this PC has an NVIDIA card TensorRT 10 runs on, in use and with its
 // driver. NVIDIA's device numbers rise with each generation: 1E00 is the first
@@ -352,7 +269,7 @@ end;
 // InitializeWizard is too early to last. An update keeps what was ticked last
 // time (UsePreviousTasks). A new install ticks "vda" for a card that can run
 // it, and "pcvr" only where it was set up before (settings kept after an
-// uninstall, or this port's install from before 0.9.0-sf32).
+// uninstall).
 var
   CardLookedFor, CardFound: Boolean;
 
@@ -363,23 +280,107 @@ begin
   Result := CardFound;
 end;
 
-function OldPortInstall(Root: Integer): Boolean;
-var
-  Version: String;
-begin
-  Result := RegQueryStringValue(Root, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#OldAppId}_is1', 'DisplayVersion', Version) and (Pos('-sf', Version) > 0);
-end;
-
 function PcvrStartsTicked: Boolean;
 begin
-  Result := FileExists(ExpandConstant('{localappdata}\{#NewName}\xr\windows\xr-windows.json')) or
-    ((OldPortInstall(HKCU) or OldPortInstall(HKLM)) and FileExists(ExpandConstant('{localappdata}\{#OldName}\xr\windows\xr-windows.json')));
+  Result := FileExists(ExpandConstant('{localappdata}\{#NewName}\xr\windows\xr-windows.json'));
+end;
+
+// Steam Frame port: Windows doesn't let a program that just started take the
+// front, so Setup could open behind the folder it was started from. For its
+// first two seconds, until it has the front, its window is put above the
+// others and left there as an ordinary window.
+function SetWindowPos(Wnd, After: HWND; X, Y, CX, CY: Integer; Flags: Cardinal): Boolean;
+  external 'SetWindowPos@user32.dll stdcall';
+function GetForegroundWindow: HWND;
+  external 'GetForegroundWindow@user32.dll stdcall';
+function SetTimer(Wnd: HWND; Id: NativeUInt; Elapse: Cardinal; Callback: NativeInt): NativeUInt;
+  external 'SetTimer@user32.dll stdcall';
+function KillTimer(Wnd: HWND; Id: NativeUInt): Boolean;
+  external 'KillTimer@user32.dll stdcall';
+
+var
+  FrontTimer: NativeUInt;
+  FrontTries: Integer;
+
+procedure FrontTimerRan(Wnd: HWND; Msg: Cardinal; Id: NativeUInt; Time: Cardinal);
+begin
+  FrontTries := FrontTries + 1;
+  if (FrontTries >= 20) or (GetForegroundWindow = WizardForm.Handle) then KillTimer(0, FrontTimer);
+  // Above everything (-1), then an ordinary window again (-2); not moved,
+  // resized or activated by either ($13).
+  SetWindowPos(WizardForm.Handle, HWND(-1), 0, 0, 0, 0, $13);
+  SetWindowPos(WizardForm.Handle, HWND(-2), 0, 0, 0, 0, $13);
+  BringToFrontAndRestore;
 end;
 
 procedure InitializeWizard;
 begin
-  if OldInstallRanAsAdmin(HKCU) or OldInstallRanAsAdmin(HKLM) then
-    WizardSelectTasks('runasadmin');
+  if not WizardSilent then
+    FrontTimer := SetTimer(0, 0, 100, CreateCallback(@FrontTimerRan));
+end;
+
+// The same for the uninstaller, whose windows are mostly message boxes: raises
+// its uppermost visible window, for two seconds or until one has the front.
+function FindWindowEx(Parent, After: HWND; ClassName, Title: NativeInt): HWND;
+  external 'FindWindowExW@user32.dll stdcall';
+function IsWindowVisible(Wnd: HWND): Boolean;
+  external 'IsWindowVisible@user32.dll stdcall';
+function GetWindowThreadProcessId(Wnd: HWND; var ProcessId: Cardinal): Cardinal;
+  external 'GetWindowThreadProcessId@user32.dll stdcall';
+function GetCurrentProcessId: Cardinal;
+  external 'GetCurrentProcessId@kernel32.dll stdcall';
+function SetForegroundWindow(Wnd: HWND): Boolean;
+  external 'SetForegroundWindow@user32.dll stdcall';
+
+function OwnWindow(Wnd: HWND): Boolean;
+var
+  Owner: Cardinal;
+begin
+  Owner := 0;
+  Result := False;
+  if Wnd <> 0 then
+  begin
+    GetWindowThreadProcessId(Wnd, Owner);
+    Result := Owner = GetCurrentProcessId;
+  end;
+end;
+
+procedure UninstallFrontTimerRan(Wnd: HWND; Msg: Cardinal; Id: NativeUInt; Time: Cardinal);
+var
+  Found: HWND;
+begin
+  FrontTries := FrontTries + 1;
+  if (FrontTries >= 20) or OwnWindow(GetForegroundWindow) then
+  begin
+    KillTimer(0, FrontTimer);
+    FrontTimer := 0;
+  end;
+  Found := FindWindowEx(0, 0, 0, 0);
+  while Found <> 0 do
+  begin
+    if OwnWindow(Found) and IsWindowVisible(Found) then
+    begin
+      SetWindowPos(Found, HWND(-1), 0, 0, 0, 0, $13);
+      SetWindowPos(Found, HWND(-2), 0, 0, 0, 0, $13);
+      SetForegroundWindow(Found);
+      Exit;
+    end;
+    Found := FindWindowEx(0, Found, 0, 0);
+  end;
+end;
+
+procedure UninstallToFront;
+begin
+  if UninstallSilent then Exit;
+  if FrontTimer <> 0 then KillTimer(0, FrontTimer);
+  FrontTries := 0;
+  FrontTimer := SetTimer(0, 0, 100, CreateCallback(@UninstallFrontTimerRan));
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := True;
+  UninstallToFront;
 end;
 
 // Steam Frame port: "Start with my computer" as it is now, so that an update,
@@ -412,12 +413,6 @@ begin
   Log(Format('Start with my computer before this Setup: %d (10 on, 11 off, 0 not known), task: %d', [StartChoice, Ord(StartTask)]));
 end;
 
-procedure MoveOldInstall;
-begin
-  TakeOutOldInstall(HKCU);
-  TakeOutOldInstall(HKLM);
-end;
-
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
@@ -433,7 +428,6 @@ begin
   end;
   StopMeteor;
   ReadStartChoice;
-  MoveOldInstall;
 end;
 
 procedure RunElevated(Commands: String);
@@ -544,12 +538,26 @@ begin
       'try { $app = ' + App + '; $dst = ' + Dst + '; ' +
       'if (Test-Path -LiteralPath (Join-Path $dst ''protected-copy'')) { ' +
         'Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($dst + ''\'', [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue; ' +
-        'try { & (Join-Path $app ''Admin-Copy.ps1'') -Local ' + Local + ' -Roaming ' + Roaming + ' -Back } catch { Write-Warning $_ }; ' +
+        // The copy goes only once its settings and pairings are back in AppData:
+        // an error in Admin-Copy.ps1 or robocopy (8 and up) ends in the catch.
+        '& (Join-Path $app ''Admin-Copy.ps1'') -Local ' + Local + ' -Roaming ' + Roaming + ' -Back; ' +
         // PCVR's list of games is AppData's own; the copy had one of its own.
-        'if (Test-Path -LiteralPath (Join-Path $dst ''userdata\Local'')) { robocopy (Join-Path $dst ''userdata\Local'') ' + Local + ' /E /XD (Join-Path $dst ''userdata\Local\xr'') /NFL /NDL /NJH /NJS /NP | Out-Null }; ' +
-        'if (Test-Path -LiteralPath (Join-Path $dst ''userdata\Roaming'')) { robocopy (Join-Path $dst ''userdata\Roaming'') ' + Roaming + ' /E /XD taken-out-* /NFL /NDL /NJH /NJS /NP | Out-Null }; ' +
-        'Remove-Item -LiteralPath $dst -Recurse -Force -ErrorAction SilentlyContinue ' +
+        'if (Test-Path -LiteralPath (Join-Path $dst ''userdata\Local'')) { robocopy (Join-Path $dst ''userdata\Local'') ' + Local + ' /E /XD (Join-Path $dst ''userdata\Local\xr'') /R:3 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null; if ($LASTEXITCODE -ge 8) { throw ''Settings not moved, administrator copy kept.'' } }; ' +
+        'if (Test-Path -LiteralPath (Join-Path $dst ''userdata\Roaming'')) { robocopy (Join-Path $dst ''userdata\Roaming'') ' + Roaming + ' /E /XD taken-out-* /R:3 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null; if ($LASTEXITCODE -ge 8) { throw ''Settings not moved, administrator copy kept.'' } }; ' +
+        // More than once: a folder can be refused while Windows is still
+        // finishing the files deleted from it, and would stay behind empty.
+        'foreach ($try in 1..10) { Remove-Item -LiteralPath $dst -Recurse -Force -ErrorAction SilentlyContinue; if (-not (Test-Path -LiteralPath $dst)) { break }; Start-Sleep -Milliseconds 300 } ' +
       '} } catch { Write-Warning $_ }; ';
+end;
+
+// What to say if AdminTaskCommands(False) kept the administrator copy; empty
+// if the copy is gone.
+function KeptCopyText: String;
+begin
+  Result := '';
+  if DirExists(AdminCopyDir + '\userdata') then
+    Result := 'Meteor''s settings and pairings couldn''t be moved out of its administrator folder. Nothing was deleted. They are still in:' + #13#10#13#10 +
+      AdminCopyDir + '\userdata';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -557,12 +565,7 @@ var
   Commands, Marker: String;
 begin
   if CurStep <> ssPostInstall then Exit;
-  // The earlier install's host settings and pairings (MoveOldInstall): the
-  // first account that starts Meteor moves them to its own AppData.
-  Commands := '';
-  if OldHostConfig <> '' then
-    Commands := 'robocopy ' + PsQuote(OldHostConfig) + ' ' + PsQuote(ExpandConstant('{app}\runtime\host\config')) + ' /E /NFL /NDL /NJH /NJS /NP | Out-Null; ';
-  Commands := Commands + MoveSf35AdminCopy;
+  Commands := MoveSf35AdminCopy;
   Commands := Commands + AppScript('Firewall-Meteor.ps1', '');
   if WizardIsTaskSelected('virtualmonitors') then
     Commands := Commands + AppScript('Install-VirtualDisplay.ps1', '');
@@ -578,13 +581,27 @@ begin
   else
   begin
     DeleteFile(Marker);
-    // The earlier install started at sign-in, or the administrator one did
-    // until now; this one does too.
-    if OldAutostart or (StartTask and (StartChoice = 10)) then
+    // The administrator one started at sign-in until now; this one does too.
+    if StartTask and (StartChoice = 10) then
       RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#NewName}',
         '"' + ExpandConstant('{app}\nightfall-meteor.exe') + '"');
   end;
   RunElevated(Commands);
+  if (not AdminStart) and (not WizardSilent) and (KeptCopyText <> '') then
+    MsgBox(KeptCopyText + #13#10#13#10 + 'To try again, close other programs and run Setup again.', mbInformation, MB_OK);
+end;
+
+// The built-in host's display helper makes a task that puts the monitors back
+// at the next sign-in, and can leave it behind. Every Vibepollo uses this one
+// name for it (upstream's Nightfall Meteor too), so it only goes if it runs a
+// program from {app}.
+function DisplayTaskCommands: String;
+begin
+  Result := 'try { $app = ' + PsQuote(ExpandConstant('{app}') + '\') + '; ' +
+    '$t = Get-ScheduledTask -TaskPath ''\'' -TaskName ''VibepolloDisplayRestore'' -ErrorAction SilentlyContinue; ' +
+    '$runs = @($t.Actions | ForEach-Object { ([string]$_.Execute).Trim([char]34) }); ' +
+    'if ($t -and $runs.Count -and -not @($runs | Where-Object { -not $_.StartsWith($app, [StringComparison]::OrdinalIgnoreCase) }).Count) ' +
+    '{ $t | Unregister-ScheduledTask -Confirm:$false } } catch { Write-Warning $_ }; ';
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -599,6 +616,7 @@ begin
   begin
     Local := ExpandConstant('{localappdata}\{#NewName}');
     Roaming := ExpandConstant('{userappdata}\{#NewName}');
+    UninstallToFront;
     if (not UninstallSilent) and (DirExists(Local) or DirExists(Roaming) or DirExists(ExpandConstant('{app}'))) then
       if MsgBox('Also remove Meteor''s settings, its key, its logs and the libraries and models it downloaded?' + #13#10#13#10 +
           Local + #13#10 + Roaming + #13#10 + ExpandConstant('{app}') + #13#10#13#10 +
@@ -611,6 +629,8 @@ begin
         // only takes out the files it put there), so the folder goes too.
         DelTree(ExpandConstant('{app}'), True, True, True);
       end;
+    // For the last message, "successfully removed".
+    UninstallToFront;
     Exit;
   end;
   if CurUninstallStep <> usUninstall then Exit;
@@ -630,7 +650,11 @@ begin
     Commands := Commands + AdminTaskCommands(False);
     DeleteFile(ExpandConstant('{app}\run-as-administrator'));
   end;
+  Commands := Commands + DisplayTaskCommands;
   RunElevated(Commands);
+  UninstallToFront;
+  if (not UninstallSilent) and (KeptCopyText <> '') then
+    MsgBox(KeptCopyText + #13#10#13#10 + 'To keep them, choose No when asked about removing Meteor''s settings.', mbInformation, MB_OK);
   RunKey := 'Software\Microsoft\Windows\CurrentVersion\Run';
   InstalledCommand := '"' + ExpandConstant('{app}\nightfall-meteor.exe') + '"';
   if RegQueryStringValue(HKCU, RunKey, '{#NewName}', Command) and

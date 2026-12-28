@@ -118,6 +118,14 @@ fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+/// The PowerShell command that runs `script` as administrator: Start-Process
+/// with -Verb RunAs brings up Windows' prompt. The path needs double quotes,
+/// the only ones -File knows (it has spaces in Program Files).
+fn elevated_script(script: &std::path::Path) -> String {
+    let path = script.display().to_string().replace('\'', "''");
+    format!("Start-Process powershell.exe -Verb RunAs -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File \"{path}\"'")
+}
+
 unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match message {
         TRAY_BALLOON => {
@@ -579,11 +587,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
                     if let Ok(exe) = std::env::current_exe() {
                         let script = exe.parent().unwrap().join("Install-VirtualDisplay.ps1");
                         if script.is_file() {
-                            // PowerShell Start-Process with -Verb RunAs triggers the UAC prompt.
                             use std::os::windows::process::CommandExt;
                             let _ = std::process::Command::new("powershell.exe")
-                                .args(["-NoProfile", "-Command",
-                                    &format!("Start-Process powershell.exe -Verb RunAs -ArgumentList \"-NoProfile -ExecutionPolicy Bypass -File '{}'\"", script.display())])
+                                .args(["-NoProfile", "-Command", &elevated_script(&script)])
                                 .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
                                 .stdin(std::process::Stdio::null())
                                 .stdout(std::process::Stdio::null())
@@ -744,4 +750,29 @@ pub fn run(status: Arc<crate::status::Status>, stats: Arc<crate::proxy::Stats>, 
             DestroyIcon(icon.hIcon);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The menu item's own command, without the administrator prompt.
+    #[test]
+    fn elevated_script_runs_from_a_folder_with_spaces() {
+        use std::os::windows::process::CommandExt;
+        let dir = std::env::temp_dir().join(format!("meteor's menu test {}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (script, ran) = (dir.join("Install-VirtualDisplay.ps1"), dir.join("ran.txt"));
+        std::fs::write(&script, "Set-Content -LiteralPath (Join-Path $PSScriptRoot 'ran.txt') -Value 'ran'").unwrap();
+        let command = elevated_script(&script);
+        assert!(command.contains(" -Verb RunAs "));
+        let status = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", &command.replace(" -Verb RunAs ", " -WindowStyle Hidden -Wait ")])
+            .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+            .status()
+            .unwrap();
+        let done = ran.is_file();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(status.success() && done, "{command}");
+    }
 }

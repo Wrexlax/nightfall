@@ -28,5 +28,7 @@ try {
         } catch {$status.Text=$_.Exception.Message;$next.Enabled=$true} finally {$form.UseWaitCursor=$false}
     })
     $form.Controls.AddRange(@($status,$next,$cancel));$form.AcceptButton=$next;$form.CancelButton=$cancel
+    # Opens above other windows, and can be covered after that.
+    $form.TopMost=$true;$form.Add_Shown({$form.TopMost=$false})
     [void]$form.ShowDialog();$form.Dispose()
 } finally {$mutex.ReleaseMutex();$mutex.Dispose()}

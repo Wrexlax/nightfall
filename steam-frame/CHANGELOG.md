@@ -145,6 +145,8 @@ The first full release of this port, after early release 1.
 - **The PC could refuse to start the stream** when its app list held a leftover entry for Desktop, from a time when another device was streaming. Nightfall kept choosing that entry; now it leaves it out.
 - In Portuguese, Russian and Ukrainian, a few long button names made the menu wider than its window.
 - **The uninstaller only touches this port's own settings.** Early release 1's also looked in the original Nightfall's settings folder for settings left by this port's first builds, and could remove the original's settings by mistake.
+- **Install virtual display driver**, in Meteor's menu, did nothing.
+- **Meteor's pairing question** could open behind the window you were typing in. It now stays on top until you answer. Meteor's Setup now comes to the front when it opens.
 
 ### Security and privacy
 
@@ -157,10 +159,10 @@ The first full release of this port, after early release 1.
 
 #### Installing
 
-- **A name of its own:** this port's Meteor is now Nightfall Frame Meteor in Windows, installs in Program Files, and leaves the original's Nightfall Meteor alone. Pairings are kept from earlier versions. It comes as a zip file.
+- **A name of its own:** this port's Meteor is now Nightfall Frame Meteor in Windows, installs in Program Files, and leaves the original's Nightfall Meteor alone. It comes as a zip file.
 - **Run Meteor as administrator**, an option in Setup (off unless ticked), so the pointer and other Nightfall inputs work in Task Manager and other administrator windows.
 - Setup asks to close SteamVR first before installing Meteor.
-- Setup's choices are in plainer words. PC VR games says "Quest only" and starts unticked, and the larger 3D depth model starts ticked only if your NVIDIA card can run it. Installing over an earlier version keeps what you had ticked.
+- Setup's choices are in plainer words. PC VR games says "Quest only" and starts unticked, and the larger 3D depth model starts ticked only if your NVIDIA card can run it. Installing over this version or a later one keeps what you had ticked.
 - Pairings are kept for each Windows account.
 - Uninstalling Meteor asks whether to remove its settings, logs and downloaded models, and removes its folder in Program Files.
 

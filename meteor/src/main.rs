@@ -220,20 +220,7 @@ async fn main() {
             std::process::exit(2);
         }
     }
-    // Before the log opens: the log lives in these folders.
-    let adopted = if args.get(1).map(String::as_str) == Some("--build-tensorrt") { Vec::new() } else { config::adopt_old_windows_folders() };
     logfile::init(args.get(1).map(String::as_str) != Some("--build-tensorrt"));
-    for note in adopted {
-        log::info!("Steam Frame port, new folder name: {note}");
-    }
-    // Steam Frame port: Setup runs this before it writes to the new folders,
-    // and before it uses saved paths an upgrade may have left behind.
-    if args.get(1).map(String::as_str) == Some("--adopt-old-folders") {
-        for note in config::repoint_old_installs() {
-            log::info!("Steam Frame port, earlier install's folder: {note}");
-        }
-        std::process::exit(0);
-    }
     // A TensorRT engine build, run by Meteor in a child process.
     if args.get(1).map(String::as_str) == Some("--build-tensorrt") {
         std::process::exit(tensorrt::build_command(&args[2..], config::load().tensorrt_dir));

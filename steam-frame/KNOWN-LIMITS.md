@@ -57,6 +57,14 @@ A few things described here need this port's Meteor:
 controls, microphone and depth over both links, Adapter first, the media
 keys, the pairing window, the Stream Connection choice in Meteor's menu and the
 VR cursor taking the PC cursor's shape.
+* **Beside the original's Meteor on one PC.** If you uninstall tB0nE's
+Nightfall Meteor, virtual monitors stop working in Nightfall Frame Meteor too,
+because both use the same Windows driver. To bring them back, right-click
+Meteor's tray icon, choose Game streaming host > Install virtual display driver,
+then restart Meteor.
+* **After using a virtual monitor,** Windows may keep one connected until Meteor
+restarts. If your PC's screen goes black, press Win+P and choose another
+option, then restart Meteor.
 * **Beside the original's Steam Frame build.** This port keeps its settings
 in a folder of its own, so both can be installed on one headset without
 one starting with the other's settings.

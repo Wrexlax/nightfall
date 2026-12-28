@@ -18,8 +18,6 @@ param(
 #                runs this to tell the user when the Quest can't get through.
 $ErrorActionPreference = 'Stop'
 $group = 'Nightfall Frame Meteor'
-# Up to 0.9.0-sf31 this port's rules were in upstream's group.
-$oldGroup = 'Nightfall Meteor'
 $programs = @(
     @{ name = 'Nightfall Frame Meteor'; path = (Join-Path $Root 'nightfall-meteor.exe') },
     @{ name = 'Nightfall Frame Meteor host'; path = (Join-Path $Root 'runtime\host\sunshine.exe') }
@@ -93,12 +91,6 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]'Administrat
 }
 
 Get-NetFirewallRule -Group $group -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-# Rules left in the old group for programs that are gone (an earlier install
-# of this port); a rule for a program still there may be upstream's: kept.
-foreach ($rule in @(Get-NetFirewallRule -Group $oldGroup -ErrorAction SilentlyContinue)) {
-    $program = ($rule | Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue).Program
-    if ($program -and $program -ne 'Any' -and -not (Test-Path -LiteralPath $program)) { $rule | Remove-NetFirewallRule }
-}
 if ($Remove) {
     Write-Host 'Removed the Nightfall Frame Meteor firewall rules.'
     exit 0

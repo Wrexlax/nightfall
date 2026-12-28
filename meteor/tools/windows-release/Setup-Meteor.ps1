@@ -6,9 +6,7 @@ $ErrorActionPreference='Stop'
 $exe=Join-Path $PSScriptRoot 'nightfall-meteor.exe'
 $runtime=Join-Path $PSScriptRoot 'runtime\xr'
 # Steam Frame port: Meteor's folders are named 'Nightfall Frame Meteor' (apart
-# from upstream's 'Nightfall Meteor'). Meteor takes over the old-named ones
-# itself, before this script makes the new ones.
-Start-Process -FilePath $exe -ArgumentList '--adopt-old-folders' -Wait -WindowStyle Hidden -ErrorAction SilentlyContinue
+# from upstream's 'Nightfall Meteor').
 if(-not $Root){$Root=Join-Path $env:LOCALAPPDATA 'Nightfall Frame Meteor\xr\windows'}
 $summary=[ordered]@{ok=$false;host_enabled=$false;pcvr_enabled=$false;games=@();warnings=@()}
 $data=Join-Path $env:LOCALAPPDATA 'Nightfall Frame Meteor'

@@ -104,7 +104,8 @@ Both downloads are on the
    starts by itself. (Without Meteor, see [below](#without-meteor).)
 
 To update, exit Nightfall and do steps 1 to 3 with the newer files. Settings
-and pairings are kept.
+and pairings are kept. Coming from early release 1, Meteor starts fresh:
+uninstall the old one first, then pair again.
 
 ### If the picture blinks to black
 
